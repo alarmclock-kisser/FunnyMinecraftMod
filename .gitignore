@@ -24,6 +24,9 @@ bin/
 .classpath
 .project
 
+# visual studio
+.vs/
+
 # macos
 
 *.DS_Store
@@ -41,6 +44,22 @@ replay_*.log
 
 # server
 server-skylands/fabric-server-*.jar
-server-skylands/mods/*.jar
+server-skylands/versions/
+server-skylands/.fabric/
+server-skylands/libraries/
+server-skylands/mods/
 server-skylands/logs/
+server-skylands/config/
 server-skylands/eula.txt
+server-skylands/world/
+server-skylands/world_data/
+server-skylands/level.dat*
+server-skylands/session.lock
+server-skylands/ops.json
+server-skylands/whitelist.json
+server-skylands/banned-ips.json
+server-skylands/banned-players.json
+server-skylands/usercache.json
+server-skylands/server.properties
+server-skylands/polymer/
+server-skylands/start-server.bat
