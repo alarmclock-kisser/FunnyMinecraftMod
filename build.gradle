@@ -90,11 +90,12 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 // Copy mod JAR to server-skylands/mods after build
+def serverModsDir = file('server-skylands/mods')
 tasks.named('jar') {
 	doLast {
 		copy {
 			from jar.archiveFile
-			into 'server-skylands/mods'
+			into serverModsDir
 			rename { "funnymod-${project.version}.jar" }
 		}
 	}
