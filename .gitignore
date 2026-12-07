@@ -38,3 +38,9 @@ hs_err_*.log
 replay_*.log
 *.hprof
 *.jfr
+
+# server
+server-skylands/fabric-server-*.jar
+server-skylands/mods/*.jar
+server-skylands/logs/
+server-skylands/eula.txt

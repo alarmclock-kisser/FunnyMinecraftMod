@@ -53,5 +53,8 @@
   "funnymod.skylands.option.layer_variation": "Layer Variation",
   "funnymod.skylands.option.layer_variation.tooltip": "How much additional levels wander up and down in height.",
   "funnymod.skylands.option.structure_platforms": "Structure Platforms",
-  "funnymod.skylands.option.structure_platforms.tooltip": "Creates flat platforms for villages, strongholds and other structures."
+  "funnymod.skylands.option.structure_platforms.tooltip": "Creates flat platforms for villages, strongholds and other structures.",
+
+  "item.funnymod.laserpointer": "Laser Pointer",
+  "funnymod.laserpointer.distance": "%s blocks (%d, %d, %d)"
 }

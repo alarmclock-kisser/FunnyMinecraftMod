@@ -89,6 +89,17 @@ tasks.withType(JavaCompile).configureEach {
 	it.options.release = 25
 }
 
+// Copy mod JAR to server-skylands/mods after build
+tasks.named('jar') {
+	doLast {
+		copy {
+			from jar.archiveFile
+			into 'server-skylands/mods'
+			rename { "funnymod-${project.version}.jar" }
+		}
+	}
+}
+
 java {
 	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
 	// if it is present.
