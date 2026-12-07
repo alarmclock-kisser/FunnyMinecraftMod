@@ -1,0 +1,6 @@
+{
+  "type":"minecraft:crafting_shaped", "category":"redstone", "group":"funnymod:worker",
+  "pattern":[" T ","LXR"," B "],
+  "key":{"X":"minecraft:redstone","T":"minecraft:${top}","L":"minecraft:${left}","R":"minecraft:${right}","B":"minecraft:${bottom}"},
+  "result":{"id":"funnymod:auto_miner","count":1}
+}

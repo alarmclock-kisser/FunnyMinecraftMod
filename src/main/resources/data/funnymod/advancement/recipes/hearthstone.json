@@ -1,0 +1,1 @@
+{"parent":"minecraft:recipes/root","criteria":{"diamond":{"trigger":"minecraft:inventory_changed","conditions":{"items":[{"items":"minecraft:diamond"}]}}},"requirements":[["diamond"]],"rewards":{"recipes":["funnymod:hearthstone"]}}

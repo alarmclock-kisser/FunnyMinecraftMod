@@ -1,0 +1,1 @@
+{"parent":"minecraft:recipes/root","criteria":{"gold":{"trigger":"minecraft:inventory_changed","conditions":{"items":[{"items":"minecraft:gold_block"}]}}},"requirements":[["gold"]],"rewards":{"recipes":["funnymod:teleporter"]}}

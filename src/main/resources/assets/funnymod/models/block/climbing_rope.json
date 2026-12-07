@@ -1,0 +1,1 @@
+{"textures":{"rope":"funnymod:block/climbing_rope","particle":"#rope"},"elements":[{"from":[6,0,6],"to":[10,16,10],"faces":{"up":{"texture":"#rope"},"down":{"texture":"#rope"},"north":{"texture":"#rope"},"south":{"texture":"#rope"},"east":{"texture":"#rope"},"west":{"texture":"#rope"}}}]}

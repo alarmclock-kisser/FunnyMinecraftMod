@@ -1,0 +1,19 @@
+{
+	"required": true,
+	"package": "de.funnymod.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"ExampleClientMixin",
+		"BlockBreakingOverlayMixin",
+		"LanServerPingerMixin",
+		"TeleportMapScrollMixin",
+		"MachineScreenMixin",
+		"SkylandsPresetEditorMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

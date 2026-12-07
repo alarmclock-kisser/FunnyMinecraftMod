@@ -1,0 +1,1 @@
+{"parent":"minecraft:recipes/root","criteria":{"iron":{"trigger":"minecraft:inventory_changed","conditions":{"items":[{"items":"minecraft:iron_ingot"}]}}},"requirements":[["iron"]],"rewards":{"recipes":["funnymod:item_pipe"]}}

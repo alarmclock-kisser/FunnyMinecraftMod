@@ -1,0 +1,1 @@
+{"parent":"minecraft:recipes/root","criteria":{"eternal":{"trigger":"minecraft:inventory_changed","conditions":{"items":[{"items":"funnymod:eternal_hearthstone"}]}}},"requirements":[["eternal"]],"rewards":{"recipes":["funnymod:radiant_hearthstone"]}}

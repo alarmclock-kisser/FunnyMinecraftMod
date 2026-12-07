@@ -1,0 +1,1 @@
+{"variants":{"facing=north":{"model":"funnymod:block/placer"},"facing=east":{"model":"funnymod:block/placer","y":90},"facing=south":{"model":"funnymod:block/placer","y":180},"facing=west":{"model":"funnymod:block/placer","y":270},"facing=up":{"model":"funnymod:block/placer","x":270},"facing=down":{"model":"funnymod:block/placer","x":90}}}

@@ -1,0 +1,1 @@
+{"parent":"minecraft:recipes/root","criteria":{"hearthstone":{"trigger":"minecraft:inventory_changed","conditions":{"items":[{"items":"funnymod:hearthstone"}]}}},"requirements":[["hearthstone"]],"rewards":{"recipes":["funnymod:eternal_hearthstone"]}}

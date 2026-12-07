@@ -1,0 +1,49 @@
+{
+  "dimensions": {
+    "minecraft:overworld": {
+      "type": "funnymod:skylands",
+      "generator": {
+        "type": "funnymod:skylands",
+        "biome_source": {
+          "type": "minecraft:multi_noise",
+          "preset": "minecraft:overworld"
+        },
+        "settings": {
+          "landmass_size": 0.9,
+          "density": 0.47,
+          "connectivity": 0.42,
+          "height_amplitude": 0.85,
+          "height_band_strength": 0.55,
+          "thickness": 0.85,
+          "overhang": 0.9,
+          "layers": 3,
+          "layer_spacing": 96,
+          "layer_variation": 0.35,
+          "structure_platforms": true,
+          "cave_holes": true
+        }
+      }
+    },
+    "minecraft:the_end": {
+      "type": "minecraft:the_end",
+      "generator": {
+        "type": "minecraft:noise",
+        "biome_source": {
+          "type": "minecraft:the_end"
+        },
+        "settings": "minecraft:end"
+      }
+    },
+    "minecraft:the_nether": {
+      "type": "minecraft:the_nether",
+      "generator": {
+        "type": "minecraft:noise",
+        "biome_source": {
+          "type": "minecraft:multi_noise",
+          "preset": "minecraft:nether"
+        },
+        "settings": "minecraft:nether"
+      }
+    }
+  }
+}

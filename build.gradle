@@ -1,0 +1,126 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'maven-publish'
+}
+
+repositories {
+	maven { url = 'https://maven.nucleoid.xyz'; content { includeGroup 'eu.pb4' } }
+	// Add repositories to retrieve artifacts from in here.
+	// You should only use this when depending on other mods because
+	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
+	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
+	// for more information about repositories.
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		"funnymod" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+dependencies {
+	// To change the versions see the gradle.properties file
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+	// Fabric API. This is technically optional, but you probably want it anyway.
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	implementation 'eu.pb4:polymer-core:0.16.5+26.1.2'
+	implementation 'eu.pb4:polymer-blocks:0.16.5+26.1.2'
+	implementation 'eu.pb4:polymer-resource-pack:0.16.5+26.1.2'
+	runtimeOnly 'eu.pb4:polymer-autohost:0.16.5+26.1.2'
+}
+
+processResources {
+	// Bidirectional pipe models: one independent arm for each connected side.
+	doLast {
+		def root = destinationDir.toPath()
+		def modelDir = root.resolve('assets/funnymod/models/block').toFile()
+		def statesDir = root.resolve('assets/funnymod/blockstates').toFile()
+		modelDir.mkdirs(); statesDir.mkdirs()
+		def names = ['down','up','north','south','west','east']
+		def boxes = [
+			[[5,0,5],[11,5,11]], [[5,11,5],[11,16,11]],
+			[[5,5,0],[11,11,5]], [[5,5,11],[11,11,16]],
+			[[0,5,5],[5,11,11]], [[11,5,5],[16,11,11]]
+		]
+		def faces=[:]; names.each { faces[it]=[texture:'#pipe'] }
+		['item_pipe','selective_item_pipe'].each { name ->
+			def variants=[:]
+			(0..<64).each { mask ->
+				def elements=[[from:[5,5,5],to:[11,11,11],faces:faces]]
+				(0..<6).each { i -> if ((mask & (1<<i)) != 0) elements << [from:boxes[i][0],to:boxes[i][1],faces:faces] }
+				new File(modelDir,"${name}_${mask}.json").setText(groovy.json.JsonOutput.toJson([textures:[pipe:"funnymod:block/${name}" as String,particle:'#pipe'],elements:elements]),'UTF-8')
+				variants["links=${mask}" as String]=[model:"funnymod:block/${name}_${mask}" as String]
+			}
+			new File(statesDir,"${name}.json").setText(groovy.json.JsonOutput.toJson([variants:variants]),'UTF-8')
+		}
+	}
+	// Shaped recipes already mirror left/right. These 12 recipes cover all 24 crosses.
+	def tools = ['stone_shovel','stone_pickaxe','stone_axe','stone_hoe']
+	tools.permutations().findAll { it[1] < it[2] }.sort { it.join('/') }.eachWithIndex { order, i ->
+		from('src/main/templates/worker_recipe.json') {
+			into 'data/funnymod/recipe'
+			rename { i == 0 ? 'worker.json' : "worker_${i}.json" }
+			expand top:order[0], left:order[1], right:order[2], bottom:order[3]
+		}
+	}
+	['oak', 'birch', 'acacia', 'cherry', 'mangrove', 'azalea'].each { species ->
+		from('src/main/templates/giant_tree.json') {
+			into 'data/funnymod/worldgen/configured_feature'
+			rename { "giant_${species}.json" }
+			expand species: species, wood: species == 'azalea' ? 'oak' : species
+		}
+	}
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
+	// if it is present.
+	// If you remove this line, sources will not be generated.
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+	def projectName = project.name
+	inputs.property "projectName", projectName
+
+	from("LICENSE") {
+		rename { "${it}_$projectName"}
+	}
+}
+
+// configure the maven publication
+publishing {
+	publications {
+		create("mavenJava", MavenPublication) {
+			from components.java
+		}
+	}
+
+	// See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
+	repositories {
+		// Add repositories to publish to here.
+		// Notice: This block does NOT have the same function as the block in the top level.
+		// The repositories here are for publishing your artifact, not for
+		// retrieving dependencies.
+	}
+}

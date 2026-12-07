@@ -1,0 +1,1 @@
+{"variants":{"facing=north":{"model":"funnymod:block/auto_miner"},"facing=east":{"model":"funnymod:block/auto_miner","y":90},"facing=south":{"model":"funnymod:block/auto_miner","y":180},"facing=west":{"model":"funnymod:block/auto_miner","y":270},"facing=up":{"model":"funnymod:block/auto_miner","x":270},"facing=down":{"model":"funnymod:block/auto_miner","x":90}}}

@@ -1,0 +1,1 @@
+{"parent":"minecraft:recipes/root","criteria":{"redstone":{"trigger":"minecraft:inventory_changed","conditions":{"items":[{"items":"minecraft:redstone"}]}}},"requirements":[["redstone"]],"rewards":{"recipes":["funnymod:selective_item_pipe"]}}

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "funnymod:banana",
+    "minecraft:cookie"
+  ],
+  "result": {
+    "id": "funnymod:banana_cookie",
+    "count": 1
+  }
+}

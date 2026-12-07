@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["S", "F", "S"],
+  "key": {"S": "minecraft:stick", "F": "minecraft:string"},
+  "result": {"id": "funnymod:climbing_rope", "count": 3}
+}

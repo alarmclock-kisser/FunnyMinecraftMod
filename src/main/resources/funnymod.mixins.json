@@ -1,0 +1,27 @@
+{
+	"required": true,
+	"package": "de.funnymod.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"ChunkGeneratorAccessor",
+		"ExampleMixin",
+		"LiquidBlockOreMixin",
+		"WorkerLavaSpreadMixin",
+		"PipeHopperMixin",
+		"SafeBlockDropMixin",
+		"RainBarrelDataMixin",
+		"RainCollectionTickMixin",
+		"DisplayTransformAccessor",
+		"DisplayBlockAccessor",
+		"ComposterWaterResetMixin",
+		"GiantTreeMixin",
+		"GrapplingSwingMixin",
+		"HearthstoneDeathMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}
