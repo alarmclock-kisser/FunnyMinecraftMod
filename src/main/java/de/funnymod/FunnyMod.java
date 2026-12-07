@@ -26,9 +26,8 @@ public class FunnyMod implements ModInitializer {
 		de.funnymod.crafter.CrafterMachine.initialize();
 		de.funnymod.pipe.ItemPipeBlock.initialize();
 		de.funnymod.survival.RainBarrel.initialize();
-		de.funnymod.laserpointer.LaserPointer.initialize();
 		SkyblockMod.initialize();
-		LOGGER.info("FunnyMinecraftMod geladen – willkommen zum Spaß! (inkl. Laserpointer & SkyBlock-Modul)");
+		LOGGER.info("FunnyMinecraftMod geladen – willkommen zum Spaß! (inkl. SkyBlock-Modul)");
 	}
 
 	public static Identifier id(String path) {
