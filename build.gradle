@@ -89,17 +89,16 @@ tasks.withType(JavaCompile).configureEach {
 	it.options.release = 25
 }
 
-// Copy mod JAR to server-skylands/mods after build
-def serverModsDir = file('server-skylands/mods')
-tasks.named('jar') {
-	doLast {
-		copy {
-			from jar.archiveFile
-			into serverModsDir
-			rename { "funnymod-${project.version}.jar" }
-		}
-	}
+// Copy mod JAR to server-skylands/mods after build.
+// Registered as a real Copy task so it stays compatible with the configuration cache
+// (the old project.copy{} inside doLast referenced script objects at execution time).
+def serverModsDir = layout.projectDirectory.dir('server-skylands/mods')
+def modJarName = "${project.name}-${version}.jar"
+tasks.register('copyModJarToServer', Copy) {
+	from layout.buildDirectory.file("libs/${modJarName}")
+	into serverModsDir
 }
+tasks.named('jar') { finalizedBy 'copyModJarToServer' }
 
 java {
 	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
