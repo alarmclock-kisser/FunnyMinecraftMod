@@ -39,6 +39,8 @@
   "funnymod.skylands.option.connectivity.tooltip": "How strongly neighbouring landmasses grow together. Lower values create more separate islands.",
   "funnymod.skylands.option.thickness": "Landmass Thickness",
   "funnymod.skylands.option.thickness.tooltip": "Scales how thick the floating landmasses are.",
+  "funnymod.skylands.option.force_different_biome": "Force Different Biomes",
+  "funnymod.skylands.option.force_different_biome.tooltip": "Gives each region/island its own biome in a natural climate sequence instead of the normal biome distribution. The further you travel from spawn, the more biomes change.",
   "funnymod.skylands.option.height_amplitude": "Height Amplitude",
   "funnymod.skylands.option.height_amplitude.tooltip": "Scales the hills, valleys and cliffs on the surface.",
   "funnymod.skylands.option.height_band_strength": "Height Bands",

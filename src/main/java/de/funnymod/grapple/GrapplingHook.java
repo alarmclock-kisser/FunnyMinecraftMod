@@ -213,7 +213,22 @@ public final class GrapplingHook extends SimplePolymerItem {
                 hook.lastDistance = distance;
                 if (hook.stuckTicks > 15) return false;
                 Vec3 pull = hook.position.subtract(eye).normalize().scale(2.55);
-                player.setDeltaMovement(player.getDeltaMovement().scale(0.3).add(pull));
+                Vec3 vel = player.getDeltaMovement().scale(0.3).add(pull);
+                // Sicherheitsbegrenzung: Auf großen Distanzen darf kein zu hoher
+                // Schwung aufgebaut werden, damit man nicht wild durch die Luft
+                // gewirbelt wird.
+                double maxSpeed = 1.6;
+                if (vel.length() > maxSpeed) {
+                    vel = vel.normalize().scale(maxSpeed);
+                }
+                // Nach oben bleibt der Auftrieb begrenzt: Am Hookziel steigt man
+                // rund 2 Blöcke hoch, um an Kanten heraufzukommen und sich seitlich
+                // oben drauf zu landen – ohne je zu weit weg geschleudert zu werden.
+                double maxUpward = 0.6;
+                if (vel.y > maxUpward) {
+                    vel = new Vec3(vel.x, maxUpward, vel.z);
+                }
+                player.setDeltaMovement(vel);
                 player.hurtMarked = true;
                 player.resetFallDistance();
             }

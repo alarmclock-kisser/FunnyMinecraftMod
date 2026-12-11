@@ -44,6 +44,7 @@ public final class SkylandsSettingsScreen extends OptionsSubScreen {
     private int layerSpacing;
     private boolean structurePlatforms;
     private boolean caveHoles;
+    private boolean forceDifferentBiome;
 
     public SkylandsSettingsScreen(CreateWorldScreen parent, SkylandsSettings settings) {
         super(parent, Minecraft.getInstance().options,
@@ -61,6 +62,7 @@ public final class SkylandsSettingsScreen extends OptionsSubScreen {
         this.layerVariation = settings.layerVariation();
         this.structurePlatforms = settings.structurePlatforms();
         this.caveHoles = settings.caveHoles();
+        this.forceDifferentBiome = settings.forceDifferentBiome();
     }
 
     @Override
@@ -81,6 +83,9 @@ public final class SkylandsSettingsScreen extends OptionsSubScreen {
         addSlider("funnymod.skylands.option.thickness",
                 0.5, 2.0, 0.05, thickness, DEFAULTS.thickness(),
                 value -> thickness = value, SkylandsSettingsScreen::multiplier);
+        addToggle("funnymod.skylands.option.force_different_biome",
+                forceDifferentBiome, DEFAULTS.forceDifferentBiome(),
+                value -> forceDifferentBiome = value);
 
         addHeader("funnymod.skylands.settings.height");
         addSlider("funnymod.skylands.option.height_amplitude",
@@ -198,7 +203,7 @@ public final class SkylandsSettingsScreen extends OptionsSubScreen {
                 heightAmplitude, heightBandStrength,
                 thickness, overhang,
                 layers, layerSpacing, layerVariation,
-                structurePlatforms, caveHoles
+                structurePlatforms, caveHoles, forceDifferentBiome
         );
 
         parent.getUiState().updateDimensions((registryAccess, dimensions) -> {

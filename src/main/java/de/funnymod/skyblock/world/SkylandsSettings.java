@@ -23,7 +23,8 @@ public record SkylandsSettings(
         int layerSpacing,
         double layerVariation,
         boolean structurePlatforms,
-        boolean caveHoles
+        boolean caveHoles,
+        boolean forceDifferentBiome
 ) {
 
     public static final SkylandsSettings DEFAULT = new SkylandsSettings(
@@ -38,7 +39,8 @@ public record SkylandsSettings(
             96,     // Abstand der Ebenen
             0.35,   // zusätzliche Höhenvariation der Nebenebenen
             true,   // Dörfer, Strongholds usw. mit Plateau
-            true    // Höhlen/Öffnungen in dicken Landmassen
+            true,   // Höhlen/Öffnungen in dicken Landmassen
+            false   // normale Biomverteilung; an = erzwungene Biom-Wechsel
     );
 
     public static final Codec<SkylandsSettings> CODEC = RecordCodecBuilder.create(instance ->
@@ -78,7 +80,10 @@ public record SkylandsSettings(
                             .forGetter(SkylandsSettings::structurePlatforms),
                     Codec.BOOL
                             .optionalFieldOf("cave_holes", DEFAULT.caveHoles)
-                            .forGetter(SkylandsSettings::caveHoles)
+                            .forGetter(SkylandsSettings::caveHoles),
+                    Codec.BOOL
+                            .optionalFieldOf("force_different_biome", DEFAULT.forceDifferentBiome)
+                            .forGetter(SkylandsSettings::forceDifferentBiome)
             ).apply(instance, SkylandsSettings::new)
     );
 

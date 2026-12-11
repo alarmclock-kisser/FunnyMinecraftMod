@@ -39,6 +39,8 @@
   "funnymod.skylands.option.connectivity.tooltip": "Wie stark benachbarte Landmassen zusammenwachsen. Kleinere Werte erzeugen eher getrennte Inseln.",
   "funnymod.skylands.option.thickness": "Landmassendicke",
   "funnymod.skylands.option.thickness.tooltip": "Skaliert, wie dick die schwebenden Landmassen sind.",
+  "funnymod.skylands.option.force_different_biome": "Erzwinge unterschiedliche Biome",
+  "funnymod.skylands.option.force_different_biome.tooltip": "Gibt jeder Region/Insel ein eigenes Biom in natürlicher Klima-Reihenfolge, statt der normalen Biomverteilung. Je weiter man vom Spawn entfernt reist, desto mehr Biome wechseln.",
   "funnymod.skylands.option.height_amplitude": "Höhenamplitude",
   "funnymod.skylands.option.height_amplitude.tooltip": "Skaliert Hügel, Täler und Klippen an der Oberfläche.",
   "funnymod.skylands.option.height_band_strength": "Höhenbänder",

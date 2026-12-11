@@ -120,6 +120,30 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
             "snowy_slopes", "taiga", "snowy_taiga"
     );
 
+    /**
+     * Feste Biom-Reihenfolge für „Force different Biome". Die Liste ist als
+     * natürlicher Klimaübergang geordnet (gemäßigt -> kalt -> warm -> exotisch),
+     * damit benachbarte Inseln/bereiche stets „das nächste" Biom bekommen und
+     * weiche Verläufe entstehen.
+     */
+    private static final List<String> FORCED_BIOME_ORDER = List.of(
+            "plains", "sunflower_plains", "meadow", "flower_forest",
+            "forest", "birch_forest", "old_growth_birch_forest", "dark_forest",
+            "taiga", "old_growth_pine_taiga", "old_growth_spruce_taiga",
+            "snowy_taiga", "grove", "snowy_slopes",
+            "windswept_hills", "windswept_forest", "jagged_peaks", "frozen_peaks",
+            "stony_peaks", "windswept_gravelly_hills", "stony_shore", "beach",
+            "ice_spikes", "snowy_plains", "snowy_beach",
+            "savanna", "savanna_plateau", "windswept_savanna",
+            "desert", "badlands", "eroded_badlands", "wooded_badlands",
+            "jungle", "sparse_jungle", "bamboo_jungle", "mangrove_swamp", "swamp",
+            "cherry_grove", "pale_garden", "mushroom_fields"
+    );
+    /** Radius einer Biom-Ring-Stufe ab dem Spawn (Blöcke). */
+    private static final double BIOME_BAND = 512.0;
+    /** Anzahl der Sektoren pro Ring; jeder Sektor bekommt das nächste Biom. */
+    private static final int BIOME_SECTORS = 8;
+
     private static final Map<String, Integer> FORCED_STRUCTURE_COUNTS = Map.ofEntries(
             Map.entry("villages", 3),
             Map.entry("strongholds", 2),
@@ -151,6 +175,7 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
     private volatile NoiseSet noises;
     private volatile List<BiomeChoice> biomePool = List.of();
     private volatile List<BiomeChoice> miningBiomePool = List.of();
+    private volatile List<BiomeChoice> forcedBiomeSequence = List.of();
     private volatile Map<String, BiomeChoice> allBiomesByPath = Map.of();
     private volatile BiomeChoice spawnBiome;
     private volatile BiomeChoice voidBiome;
@@ -684,6 +709,23 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
             }
         }
         this.miningBiomePool = mining.isEmpty() ? this.biomePool : List.copyOf(mining);
+
+        List<BiomeChoice> forced = new ArrayList<>(FORCED_BIOME_ORDER.size());
+        for (String path : FORCED_BIOME_ORDER) {
+            BiomeChoice choice = byPath.get(path);
+            if (choice != null) {
+                forced.add(choice);
+            }
+        }
+        // Landbiome, die nicht in der festen Reihenfolge stehen, anhängen,
+        // damit nichts verloren geht.
+        for (BiomeChoice choice : pool) {
+            if (!FORCED_BIOME_ORDER.contains(choice.path())) {
+                forced.add(choice);
+            }
+        }
+        this.forcedBiomeSequence = List.copyOf(forced);
+
         this.spawnBiome = byPath.get("plains");
         if (this.spawnBiome == null && !pool.isEmpty()) {
             this.spawnBiome = pool.get(0);
@@ -712,6 +754,33 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
             }
         }
         return null;
+    }
+
+    /**
+     * Liefert das erzwungene Biom für eine Position, wenn „Force different
+     * Biome" aktiv ist, sonst {@code null}. Das Biom ergibt sich aus dem Ring
+     * (Abstand zum Spawn) plus dem Sektor (Richtung) und dadurch, dass jede
+     * Region das „nächste" Biom der Klima-Reihenfolge erhält.
+     */
+    private BiomeChoice forcedBiomeChoiceAt(int x, int z) {
+        if (!settings.forceDifferentBiome()) {
+            return null;
+        }
+        List<BiomeChoice> sequence = forcedBiomeSequence;
+        if (sequence.isEmpty()) {
+            return null;
+        }
+        Platform spawn = spawnPlatform;
+        double originX = spawn != null ? spawn.centerX() : 0.0;
+        double originZ = spawn != null ? spawn.centerZ() : 0.0;
+        double dx = x - originX;
+        double dz = z - originZ;
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        int ring = (int) Math.floor(distance / BIOME_BAND);
+        double angle = Math.atan2(dz, dx);
+        int sector = (int) Math.floor((angle + Math.PI) / (2.0 * Math.PI) * BIOME_SECTORS);
+        int index = Math.floorMod(ring + sector, sequence.size());
+        return sequence.get(index);
     }
 
     /** Bildet Ozean- und Flussbiome auf passende Landbiome ab. */
@@ -1271,8 +1340,10 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
             if (column.platform() != null) {
                 biomePath = column.platform().biomePath();
             } else {
-                biomePath = landBiomePathAt(x, z, randomState.sampler(),
-                        QuartPos.fromBlock(x), QuartPos.fromBlock(z));
+                BiomeChoice forced = forcedBiomeChoiceAt(x, z);
+                biomePath = forced != null ? forced.path()
+                        : landBiomePathAt(x, z, randomState.sampler(),
+                                QuartPos.fromBlock(x), QuartPos.fromBlock(z));
             }
             fillColumnInto(column, x, z, biomePath, (bx, by, bz, state) -> {
                 int index = by - minY;
@@ -1339,6 +1410,11 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
 
             if (!hasLandAt(x, z)) {
                 return voidBiome != null ? voidBiome.holder() : spawnBiome.holder();
+            }
+
+            BiomeChoice forced = forcedBiomeChoiceAt(x, z);
+            if (forced != null) {
+                return forced.holder();
             }
 
             Holder<Biome> baseHolder = baseBiomeSource.getNoiseBiome(quartX, 24, quartZ, sampler);
