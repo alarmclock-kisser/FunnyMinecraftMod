@@ -121,10 +121,8 @@ public final class PadMenu {
         var buttons=new ArrayList<ActionButton>();
         map.append("\nDein Wegpunkt: "+PadAtlas.name(m.originWorld,m.origin));
         buttons.add(button("+ Näher",85,m.action(()->zoom(p,m,-1))));buttons.add(button("− Weiter",85,m.action(()->zoom(p,m,1))));
-        buttons.add(button("Standort",85,m.action(()->{m.view=m.originWorld;m.center(m.origin);render(p,m);})));
+        buttons.add(button("Zentrum",85,m.action(()->{m.center(m.origin);render(p,m);})));
         buttons.add(button("Benennen",85,m.action(()->editName(p,m))));
-        var worlds=new ArrayList<ServerLevel>();for(var world:p.level().getServer().getAllLevels())if(!PadAtlas.pads(world).isEmpty())worlds.add(world);
-        if(worlds.size()>1)buttons.add(button("Dimension →",85,m.action(()->{m.view=worlds.get((worlds.indexOf(m.view)+1)%worlds.size());m.center(BlockPos.of(PadAtlas.pads(m.view).stream().findFirst().orElse(m.origin.asLong())));render(p,m);})));
         dialog(p,map,buttons,3,m);
     }
     private static void choose(ServerPlayer p,Menu m,List<Pin> pins,int page){
