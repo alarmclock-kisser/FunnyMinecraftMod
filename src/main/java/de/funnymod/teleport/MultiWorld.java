@@ -115,8 +115,12 @@ public final class MultiWorld {
             // Nur Overworld-Dimensionen, keine Nether/End
             if (!dimPath.equals(Level.NETHER.identifier().getPath())
                     && !dimPath.equals(Level.END.identifier().getPath())) {
-                // Für die Hauptwelt: verwende den Dimension-Pfad als Anzeigename
-                result.add(new WorldEntry(dimPath, lvl, false));
+                // Prüfen ob dieses Level schon in den Extras ist (Duplikat vermeiden)
+                boolean isExtra = extraLevels.contains(lvl);
+                if (!isExtra) {
+                    // Für die Hauptwelt: verwende den Dimension-Pfad als Anzeigename
+                    result.add(new WorldEntry(dimPath, lvl, false));
+                }
             }
         }
         return result;
@@ -241,9 +245,10 @@ public final class MultiWorld {
             levelsField.setAccessible(true);
             Map<ResourceKey<Level>, ServerLevel> levels = (Map<ResourceKey<Level>, ServerLevel>) levelsField.get(server);
             levels.put(level.dimension(), level);
-            LOG.debug("MultiWorld: Welt {} in levels-Map eingetragen.", level.dimension());
+            LOG.info("MultiWorld: Welt {} in levels-Map eingetragen (jetzt {} Welten total).", level.dimension(), levels.size());
         } catch (Exception e) {
             LOG.warn("MultiWorld: Konnte Welt nicht in levels-Map eintragen: {}", e.getMessage());
+            e.printStackTrace();
         }
     }
 
