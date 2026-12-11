@@ -63,15 +63,32 @@ public final class WorldTeleporterMenu {
                     .then(Commands.argument("revision", IntegerArgumentType.integer())
                         .then(Commands.argument("button", IntegerArgumentType.integer(0))
                             .executes(ctx -> {
-                                var p = ctx.getSource().getPlayerOrException();
-                                var m = current(p);
-                                int i = IntegerArgumentType.getInteger(ctx, "button");
-                                if (m == null || m.revision != IntegerArgumentType.getInteger(ctx, "revision") 
-                                    || i >= m.actions.size()) {
+                                try {
+                                    var p = ctx.getSource().getPlayerOrException();
+                                    var m = current(p);
+                                    int rev = IntegerArgumentType.getInteger(ctx, "revision");
+                                    int i = IntegerArgumentType.getInteger(ctx, "button");
+                                    
+                                    if (m == null) {
+                                        FunnyMod.LOGGER.debug("WorldTeleporterMenu: Kein aktives Menü für {}", p.getName().getString());
+                                        return 0;
+                                    }
+                                    if (m.revision != rev) {
+                                        FunnyMod.LOGGER.debug("WorldTeleporterMenu: Revision mismatch: erwartet {}, bekommen {}", m.revision, rev);
+                                        return 0;
+                                    }
+                                    if (i >= m.actions.size()) {
+                                        FunnyMod.LOGGER.debug("WorldTeleporterMenu: Button-Index {} >= Actions-Size {}", i, m.actions.size());
+                                        return 0;
+                                    }
+                                    
+                                    FunnyMod.LOGGER.debug("WorldTeleporterMenu: Führe Button {} aus (Revision {})", i, rev);
+                                    m.actions.get(i).run();
+                                    return 1;
+                                } catch (Exception e) {
+                                    FunnyMod.LOGGER.error("WorldTeleporterMenu: Fehler bei Button-Ausführung", e);
                                     return 0;
                                 }
-                                m.actions.get(i).run();
-                                return 1;
                             })))))
         );
     }

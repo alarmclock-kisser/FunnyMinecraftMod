@@ -66,33 +66,52 @@ public final class MultiWorld {
         return List.copyOf(extraLevels);
     }
 
-    /** Sucht eine Welt (overworld-Dimension) – erst in den Extras, dann in den Server-Levels. */
+    /** Sucht eine Welt (overworld-Dimension) – erst in den Extras, dann in den Server-Levels.
+     *  Akzeptiert vollen Pfad oder nur Ordnernamen. */
     public static Optional<ServerLevel> findByName(MinecraftServer server, String nameOrPath) {
         String wanted = Paths.get(nameOrPath).getFileName() != null
                 ? Paths.get(nameOrPath).getFileName().toString()
                 : nameOrPath;
+        
+        // 1. In den Extras suchen (nach Ordnernamen)
         for (ServerLevel level : extraLevels) {
             if (saveFolderName(level).equalsIgnoreCase(wanted)) return Optional.of(level);
         }
+        
+        // 2. Auch im vollen Pfad suchen (falls jemand den Pfad direkt übergeben hat)
+        for (int i = 0; i < extraLevels.size(); i++) {
+            if (i < extraLevelNames.size() && extraLevelNames.get(i).equalsIgnoreCase(nameOrPath)) {
+                return Optional.of(extraLevels.get(i));
+            }
+        }
+        
+        // 3. In den Server-Levels suchen
         for (ServerLevel level : server.getAllLevels()) {
             String dimPath = level.dimension().identifier().getPath();
             if (dimPath.equalsIgnoreCase(wanted)) return Optional.of(level);
         }
+        
         return Optional.empty();
     }
 
     /** Alle Welten (Extras + Server-Levels) mit Save-Ordner-Namen. */
     public static List<WorldEntry> listAll(MinecraftServer server) {
         List<WorldEntry> result = new ArrayList<>();
+        
+        // Extras zuerst (mit Ordnernamen)
         for (ServerLevel lvl : extraLevels) {
             result.add(new WorldEntry(saveFolderName(lvl), lvl, true));
         }
+        
+        // Server-Levels (Hauptwelt + Nether/End werden gefiltert)
         for (ServerLevel lvl : server.getAllLevels()) {
-            // Nur Overworld-Dimensionen, keine Nether/End
             String dimPath = lvl.dimension().identifier().getPath();
+            // Nur Overworld-Dimensionen, keine Nether/End
             if (!dimPath.equals(Level.NETHER.identifier().getPath())
                     && !dimPath.equals(Level.END.identifier().getPath())) {
-                result.add(new WorldEntry(saveFolderName(lvl), lvl, false));
+                // Für die Hauptwelt: verwende den Dimension-Pfad als Anzeigename
+                // (wir können den echten Ordnernamen nicht easily aus dem ServerLevel holen)
+                result.add(new WorldEntry(dimPath, lvl, false));
             }
         }
         return result;
@@ -190,8 +209,10 @@ public final class MultiWorld {
                 ServerLevel lvl = loadOne(server, entry, baseDir, storageSource, executor, levelStemRegistry);
                 if (lvl != null) {
                     extraLevels.add(lvl);
-                    extraLevelNames.add(entry.name());  // Namen für saveFolderName() merken
-                    LOG.info("MultiWorld: ✓ '{}' als ServerLevel geladen.", entry.name());
+                    // Nur den Ordnernamen speichern, nicht den vollen Pfad
+                    String folderName = Paths.get(entry.name()).getFileName().toString();
+                    extraLevelNames.add(folderName);
+                    LOG.info("MultiWorld: ✓ '{}' (als '{}') geladen.", entry.name(), folderName);
                 }
             } catch (Throwable t) {
                 LOG.error("MultiWorld: Welt '{}' konnte nicht geladen werden: {}", entry.name(), t.getMessage());
