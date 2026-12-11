@@ -154,7 +154,7 @@ public final class PadMenu {
             p.getName().getString(), pos.getX(), pos.getY(), pos.getZ(), world.dimension().identifier());
         var feet=pos.above();
         boolean success = p.teleportTo(world,pos.getX()+0.5,feet.getY(),pos.getZ()+0.5,Set.of(),p.getYRot(),p.getXRot(),true);
-        de.funnymod.FunnyMod.LOGGER.info("[PadMenu] Teleport {}: {} -> {} {} {}", 
+        de.funnymod.FunnyMod.LOGGER.info("[PadMenu] Teleport {}: {} {} {} -> {} {} {}",
             success ? "erfolgreich" : "fehlgeschlagen", 
             p.getBlockX(), p.getBlockY(), p.getBlockZ(),
             pos.getX(), pos.getY(), pos.getZ());

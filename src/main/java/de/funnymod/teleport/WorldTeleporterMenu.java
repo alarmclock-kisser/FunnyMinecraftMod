@@ -13,8 +13,6 @@ import net.minecraft.server.dialog.action.StaticAction;
 import net.minecraft.server.dialog.body.PlainMessage;
 import net.minecraft.server.level.*;
 import net.minecraft.tags.*;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.*;
@@ -27,7 +25,6 @@ public final class WorldTeleporterMenu {
     public static final String TITLE = "dialog.funnymod.world_teleporter";
     private static final String CMD = "funnyworld";
     private static final Map<UUID, Menu> ACTIVE = new HashMap<>();
-    private static final Map<UUID, Long> CLOSED_AT = new HashMap<>(); // Timestamp when user closed menu
     private static int sequence;
 
     private static final class Menu {
@@ -104,41 +101,6 @@ public final class WorldTeleporterMenu {
     }
 
     /**
-     * Prüft ob das Menü für einen Spieler gesperrt ist (kürzlich vom Nutzer geschlossen).
-     * Lock wird nach 3 Sekunden oder wenn der Spieler den Block verlässt zurückgesetzt.
-     */
-    public static boolean isLocked(ServerPlayer p, BlockPos blockPos) {
-        Long closedAt = CLOSED_AT.get(p.getUUID());
-        if (closedAt == null) {
-            return false; // Nie geschlossen → nicht gesperrt
-        }
-        
-        long elapsed = System.currentTimeMillis() - closedAt;
-        if (elapsed > 3000) {
-            // 3 Sekunden vergangen → Lock aufheben
-            CLOSED_AT.remove(p.getUUID());
-            return false;
-        }
-        
-        // Prüfen ob Spieler noch auf dem Block steht
-        BlockPos under = p.blockPosition().below();
-        if (!under.equals(blockPos)) {
-            // Spieler hat Block verlassen → Lock aufheben
-            CLOSED_AT.remove(p.getUUID());
-            return false;
-        }
-        
-        return true; // Noch gesperrt
-    }
-    
-    /**
-     * Setzt das Lock für einen Spieler zurück (z.B. wenn er den Block verlässt).
-     */
-    public static void clearLock(UUID uuid) {
-        CLOSED_AT.remove(uuid);
-    }
-
-    /**
      * Öffnet das World Teleporter Menü für einen Spieler.
      */
     public static void open(ServerPlayer p, BlockPos pos) {
@@ -148,18 +110,10 @@ public final class WorldTeleporterMenu {
     }
     
     /**
-     * Prüft ob ein Spieler bereits ein aktives Menü hat.
-     */
-    public static boolean hasActiveMenu(ServerPlayer p) {
-        return ACTIVE.containsKey(p.getUUID());
-    }
-    
-    /**
      * Entfernt das Menü eines Spielers.
      */
     public static void removeMenu(UUID playerId) {
         ACTIVE.remove(playerId);
-        CLOSED_AT.remove(playerId);
     }
 
     /**
@@ -266,17 +220,16 @@ public final class WorldTeleporterMenu {
         ServerLevel targetLevel = targetOpt.get();
         FunnyMod.LOGGER.info("[WorldTeleporter] Ziel-Level gefunden: Dimension {}", targetLevel.dimension());
         
-        // 1. Suche zuerst nach einem WorldTeleporter-Block in der Zielwelt
-        BlockPos landingPos = findWorldTeleporterInLevel(targetLevel, p.getBlockX(), p.getBlockZ());
-        
-        // 2. Fallback: Welt-Spawn-Punkt verwenden
-        if (landingPos == null) {
-            landingPos = findWorldSpawn(targetLevel);
-        }
-        
-        // 3. Letzter Fallback: Suche irgendwo einen sicheren Punkt
-        if (landingPos == null) {
-            landingPos = findSafeLanding(targetLevel);
+        // Den gespeicherten Spawn verwenden. Eine Vollwelt-Suche würde beim Lesen
+        // tausende Chunks synchron laden/generieren und den Server blockieren.
+        BlockPos landingPos = findWorldSpawn(targetLevel);
+        if (landingPos != null) {
+            BlockPos teleporterPos = WorldTeleporterIndex.nearest(targetLevel, landingPos);
+            if (teleporterPos != null) {
+                FunnyMod.LOGGER.info("[WorldTeleporter] Zielblock gefunden bei {} {} {}",
+                        teleporterPos.getX(), teleporterPos.getY(), teleporterPos.getZ());
+                landingPos = teleporterPos;
+            }
         }
         
         if (landingPos == null) {
@@ -327,50 +280,11 @@ public final class WorldTeleporterMenu {
     }
     
     /**
-     * Sucht nach einem WorldTeleporter-Block in der Zielwelt.
-     * Gibt die Position des Blocks zurück, oder null wenn keiner gefunden wurde.
-     */
-    private static BlockPos findWorldTeleporterInLevel(ServerLevel level, int nearX, int nearZ) {
-        // Suche in einem Radius von 256 Blöcken um (0,0) und um die Quelle
-        int searchRadius = 256;
-        
-        for (int dx = -searchRadius; dx <= searchRadius; dx += 16) {
-            for (int dz = -searchRadius; dz <= searchRadius; dz += 16) {
-                for (int dy = -64; dy <= 320; dy += 16) {
-                    BlockPos pos = new BlockPos(dx, dy, dz);
-                    if (level.getBlockState(pos).is(WorldTeleporter.BLOCK)) {
-                        FunnyMod.LOGGER.info("[WorldTeleporter] WorldTeleporter-Block in Zielwelt gefunden bei {} {} {}", 
-                            pos.getX(), pos.getY(), pos.getZ());
-                        return pos;
-                    }
-                }
-            }
-        }
-        return null;
-    }
-    
-    /**
      * Findet den Welt-Spawn-Punkt der Zielwelt.
      */
     private static BlockPos findWorldSpawn(ServerLevel level) {
         var respawnData = level.getRespawnData();
-        if (respawnData != null) {
-            return respawnData.pos();
-        }
-        // Fallback: Suche den höchsten festen Block bei (0,0)
-        for (int y = level.getMaxY(); y > level.getMinY(); y--) {
-            BlockPos test = new BlockPos(0, y, 0);
-            var state = level.getBlockState(test);
-            if (!state.getShape(level, test).isEmpty()) {
-                BlockPos above1 = test.above();
-                BlockPos above2 = test.above(2);
-                if (level.isEmptyBlock(above1) && level.isEmptyBlock(above2) &&
-                    level.getFluidState(above1).isEmpty() && level.getFluidState(above2).isEmpty()) {
-                    return test;
-                }
-            }
-        }
-        return null;
+        return respawnData == null ? null : respawnData.pos();
     }
     
     /**
@@ -392,74 +306,13 @@ public final class WorldTeleporterMenu {
     }
 
     /**
-     * Findet einen sicheren Landepunkt in einer Welt.
-     * Gibt die Position des Blocks zurück, auf dem der Spieler stehen soll.
-     */
-    private static BlockPos findSafeLanding(ServerLevel level) {
-        // Suche nach einem sicheren Punkt
-        RandomSource random = level.getRandom();
-        
-        // Versuche es zuerst bei (0, 100, 0)
-        for (int y = level.getMaxY(); y > level.getMinY(); y--) {
-            BlockPos test = new BlockPos(0, y, 0);
-            
-            // Prüfe ob dieser Block fest ist
-            var state = level.getBlockState(test);
-            if (!state.getShape(level, test).isEmpty()) {
-                // Prüfe ob die zwei Blöcke darüber frei sind (für den Spieler)
-                BlockPos above1 = test.above();
-                BlockPos above2 = test.above(2);
-                
-                if (level.isEmptyBlock(above1) && level.isEmptyBlock(above2) &&
-                    level.getFluidState(above1).isEmpty() && level.getFluidState(above2).isEmpty()) {
-                    return test; // Der Spieler steht auf test.above()
-                }
-            }
-        }
-        
-        // Suche in der Nähe von (0, 0)
-        for (int attempt = 0; attempt < 100; attempt++) {
-            int x = random.nextInt(200) - 100;
-            int z = random.nextInt(200) - 100;
-            
-            for (int y = level.getMaxY(); y > level.getMinY(); y--) {
-                BlockPos test = new BlockPos(x, y, z);
-                
-                // Prüfe ob dieser Block fest ist
-                var state = level.getBlockState(test);
-                if (!state.getShape(level, test).isEmpty()) {
-                    // Prüfe ob die zwei Blöcke darüber frei sind (für den Spieler)
-                    BlockPos above1 = test.above();
-                    BlockPos above2 = test.above(2);
-                    
-                    if (level.isEmptyBlock(above1) && level.isEmptyBlock(above2) &&
-                        level.getFluidState(above1).isEmpty() && level.getFluidState(above2).isEmpty()) {
-                        return test; // Der Spieler steht auf test.above()
-                    }
-                }
-            }
-        }
-        
-        return null;
-    }
-    
-    /**
-     * Gibt den Welt-Spawn-Punkt zurück.
-     */
-    private static BlockPos getWorldSpawn(ServerLevel level) {
-        // Fallback auf (0, 100, 0) - wir können nicht sicher auf getSpawnPos() zugreifen
-        return new BlockPos(0, 100, 0);
-    }
-
-    /**
      * Erstellt einen "Schließen"-Button.
      */
     private static ActionButton closeButton(Menu m, ServerPlayer p) {
         ClickEvent clickEvent = m.action(() -> {
             p.connection.send(net.minecraft.network.protocol.common.ClientboundClearDialogPacket.INSTANCE);
-            // Menü entfernen und Flag setzen, damit es nicht sofort wieder öffnet
+            // Menü nur schließen; erneutes Öffnen erfolgt explizit per Rechtsklick.
             ACTIVE.remove(p.getUUID());
-            CLOSED_AT.put(p.getUUID(), System.currentTimeMillis());
         });
         return new ActionButton(
             new CommonButtonData(Component.literal("Schließen"), 100),

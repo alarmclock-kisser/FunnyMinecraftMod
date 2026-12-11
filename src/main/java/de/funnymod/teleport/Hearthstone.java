@@ -93,8 +93,52 @@ public final class Hearthstone extends SimplePolymerItem {
     private static void nearest(ServerPlayer p,ServerLevel world){
         de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] {} teleportiere in Welt (Dimension: {})", 
             p.getName().getString(), world.dimension().identifier());
+
+        // Finde das nächste Pad in der AKTUELLEN Welt
+        var origin=p.position();
+        var candidates=new ArrayList<>(PadAtlas.pads(world));
+        de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] {} Pads in dieser Welt gefunden", candidates.size());
+
+        if(candidates.isEmpty()){
+            de.funnymod.FunnyMod.LOGGER.warn("[Hearthstone] Keine Pads im Atlas für Welt {} gefunden; verwende Respawn-Fallback",
+                world.dimension().identifier());
+            respawnFallback(p);
+            return;
+        }
+
+        // Sortiere nach Distanz zum Spieler
+        candidates.sort(Comparator.comparingDouble(key->{
+            var pos=BlockPos.of(key);
+            return origin.distanceToSqr(pos.getX()+0.5,pos.getY()+1,pos.getZ()+0.5);
+        }));
         
-        // Hearthstone geht zum Respawn-Punkt (weltgebunden), NICHT zu Pads
+        // Finde das erste gültige Pad
+        for(var key:candidates){
+            var pos=BlockPos.of(key);
+            if(!world.getWorldBorder().isWithinBounds(pos))continue;
+
+            // Prüfe ob das Pad noch existiert
+            if(!world.getBlockState(pos).is(TeleportPad.BLOCK)){
+                de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] Pad bei {} {} {} existiert nicht mehr, entferne aus Atlas",
+                    pos.getX(), pos.getY(), pos.getZ());
+                PadAtlas.change(world,pos,false);
+                continue;
+            }
+
+            // Prüfe ob sichere Landung möglich ist
+            if(PadMenu.safeLanding(p,world,pos)){
+                de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] Teleportiere zum nächsten Pad {} {} {} in Welt {}",
+                    pos.getX(), pos.getY(), pos.getZ(), world.dimension().identifier());
+                PadMenu.travel(p,world,pos);
+                return;
+            } else {
+                de.funnymod.FunnyMod.LOGGER.warn("[Hearthstone] Pad bei {} {} {} ist nicht sicher, überspringe",
+                    pos.getX(), pos.getY(), pos.getZ());
+            }
+        }
+
+        // Kein gültiges Pad gefunden
+        de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] Kein gültiges Pad gefunden, verwende Respawn-Fallback");
         respawnFallback(p);
     }
     private static void respawnFallback(ServerPlayer player){

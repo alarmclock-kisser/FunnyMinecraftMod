@@ -171,6 +171,30 @@ class MultiWorldParserTest {
     }
 
     @Test
+    void hasSavedChunks_rejectsLevelDatWithoutRegionFiles(@TempDir Path worldDir) throws IOException {
+        Files.writeString(worldDir.resolve("level.dat"), "fake");
+        Files.createDirectories(worldDir.resolve("dimensions/minecraft/overworld"));
+
+        assertFalse(WorldEntryParser.hasSavedChunks(worldDir));
+    }
+
+    @Test
+    void hasSavedChunks_acceptsOverworldRegionFile(@TempDir Path worldDir) throws IOException {
+        Path regionDir = Files.createDirectories(worldDir.resolve("region"));
+        Files.writeString(regionDir.resolve("r.0.0.mca"), "fake");
+
+        assertTrue(WorldEntryParser.hasSavedChunks(worldDir));
+    }
+
+    @Test
+    void hasSavedChunks_acceptsDimensionRegionFile(@TempDir Path worldDir) throws IOException {
+        Path regionDir = Files.createDirectories(worldDir.resolve("dimensions/minecraft/the_nether/region"));
+        Files.writeString(regionDir.resolve("r.0.0.mca"), "fake");
+
+        assertTrue(WorldEntryParser.hasSavedChunks(worldDir));
+    }
+
+    @Test
     void resolveDir_relativePathWithLevelDat_returnsPath(@TempDir Path tmpDir) throws IOException {
         Path baseDir = tmpDir.resolve("server");
         Path worldDir = baseDir.resolve("Welt2");

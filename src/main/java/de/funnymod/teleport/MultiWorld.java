@@ -279,16 +279,14 @@ public final class MultiWorld {
         } else {
             LOG.warn("MultiWorld: Verzeichnis {} existiert NICHT!", dir);
         }
-        
-        // Prüfe ob region/ Verzeichnis existiert (dort sind die Chunks)
-        Path regionDir = dir.resolve("region");
-        if (Files.exists(regionDir)) {
-            try (var stream = Files.list(regionDir)) {
-                long chunkCount = stream.count();
-                LOG.info("MultiWorld: {} Chunk-Dateien in region/ gefunden.", chunkCount);
-            }
-        } else {
-            LOG.warn("MultiWorld: region/ Verzeichnis existiert nicht in {}!", dir);
+
+        // Nicht stillschweigend mit leerer Welt bzw. dem Generator der Hauptwelt
+        // starten, wenn der konfigurierte Save keine gespeicherten Chunks enthält.
+        if (!WorldEntryParser.hasSavedChunks(dir)) {
+            LOG.error("MultiWorld: '{}' hat keine gespeicherten Region-Dateien (*.mca). "
+                    + "Die Welt wird nicht geladen, damit kein leerer Ersatz-Save entsteht. "
+                    + "Prüfe level1-name und kopiere den vollständigen Weltordner inklusive region/.", dir);
+            return null;
         }
 
         // 2. LevelStorageAccess erstellen (privater Konstruktor)
@@ -315,8 +313,12 @@ public final class MultiWorld {
         // Seed aus WorldGenSettings holen (bereits dekodiert)
         long seed = dataAndDims.worldDataAndGenSettings().genSettings().options().seed();
 
-        // 4. LevelStem für die Overworld-Dimension holen
-        LevelStem overworldStem = levelStemRegistry.getValue(LevelStem.OVERWORLD);
+        // Generator/Dimension-Typ aus dem level.dat des Ziel-Saves verwenden,
+        // nicht den der Hauptwelt. Sonst werden fehlende Chunks falsch generiert.
+        LevelStem overworldStem = dataAndDims.dimensions().dimensions().getValue(LevelStem.OVERWORLD);
+        if (overworldStem == null) {
+            overworldStem = levelStemRegistry.getValue(LevelStem.OVERWORLD);
+        }
         if (overworldStem == null) {
             LOG.warn("MultiWorld: Kein Overworld-LevelStem in der Registry für '{}'.", entry.name());
             return null;
@@ -461,6 +463,27 @@ public final class MultiWorld {
             }
 
             return null;
+        }
+
+        /**
+         * Erkennt gespeicherte Chunkdaten im Overworld-Ordner oder in einem
+         * Unterordner für Dimensionen. Nur level.dat ohne Regiondateien ist kein
+         * bewohnter Save und würde sonst als frisch generierte Welt erscheinen.
+         */
+        public static boolean hasSavedChunks(Path worldDir) {
+            return containsRegionFile(worldDir.resolve("region"))
+                    || containsRegionFile(worldDir.resolve("dimensions"));
+        }
+
+        private static boolean containsRegionFile(Path root) {
+            if (!Files.isDirectory(root)) return false;
+            try (var paths = Files.walk(root)) {
+                return paths.anyMatch(path -> Files.isRegularFile(path)
+                        && path.getFileName().toString().endsWith(".mca"));
+            } catch (IOException e) {
+                LOG.warn("MultiWorld: Konnte Region-Dateien unter {} nicht prüfen: {}", root, e.getMessage());
+                return false;
+            }
         }
     }
 }
