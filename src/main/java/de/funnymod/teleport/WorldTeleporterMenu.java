@@ -347,8 +347,11 @@ public final class WorldTeleporterMenu {
      * Erstellt einen "Schließen"-Button.
      */
     private static ActionButton closeButton(Menu m, ServerPlayer p) {
-        ClickEvent clickEvent = m.action(() -> 
-            p.connection.send(net.minecraft.network.protocol.common.ClientboundClearDialogPacket.INSTANCE));
+        ClickEvent clickEvent = m.action(() -> {
+            p.connection.send(net.minecraft.network.protocol.common.ClientboundClearDialogPacket.INSTANCE);
+            // Menü entfernen, damit es beim nächsten Betreten wieder aufgeht
+            ACTIVE.remove(p.getUUID());
+        });
         return new ActionButton(
             new CommonButtonData(Component.literal("Schließen"), 100),
             Optional.of(new StaticAction(clickEvent))

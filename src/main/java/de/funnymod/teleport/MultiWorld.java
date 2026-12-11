@@ -66,7 +66,7 @@ public final class MultiWorld {
         return List.copyOf(extraLevels);
     }
 
-    /** Sucht eine Welt (overworld-Dimension) – erst in den Extras, dann in den Server-Levels.
+    /** Sucht eine Welt (overworld-Dimension oder MultiWorld-Extra) – erst in den Extras, dann in den Server-Levels.
      *  Akzeptiert vollen Pfad oder nur Ordnernamen. */
     public static Optional<ServerLevel> findByName(MinecraftServer server, String nameOrPath) {
         String wanted = Paths.get(nameOrPath).getFileName() != null
@@ -99,8 +99,10 @@ public final class MultiWorld {
         List<WorldEntry> result = new ArrayList<>();
         
         // Extras zuerst (mit Ordnernamen)
-        for (ServerLevel lvl : extraLevels) {
-            result.add(new WorldEntry(saveFolderName(lvl), lvl, true));
+        for (int i = 0; i < extraLevels.size(); i++) {
+            ServerLevel lvl = extraLevels.get(i);
+            String name = (i < extraLevelNames.size()) ? extraLevelNames.get(i) : saveFolderName(lvl);
+            result.add(new WorldEntry(name, lvl, true));
         }
         
         // Server-Levels (Hauptwelt + Nether/End werden gefiltert)
@@ -110,7 +112,6 @@ public final class MultiWorld {
             if (!dimPath.equals(Level.NETHER.identifier().getPath())
                     && !dimPath.equals(Level.END.identifier().getPath())) {
                 // Für die Hauptwelt: verwende den Dimension-Pfad als Anzeigename
-                // (wir können den echten Ordnernamen nicht easily aus dem ServerLevel holen)
                 result.add(new WorldEntry(dimPath, lvl, false));
             }
         }
@@ -272,13 +273,19 @@ public final class MultiWorld {
         }
 
         // 5. ServerLevel instanziieren (analog zu MinecraftServer.createLevels)
+        // WICHTIG: Wir müssen einen eindeutigen Dimension-Key verwenden, da Level.OVERWORLD
+        // schon von der Hauptwelt belegt ist. Wir erstellen einen neuen Key basierend auf dem Ordnernamen.
+        ResourceKey<Level> dimensionKey = ResourceKey.create(
+            net.minecraft.core.registries.Registries.DIMENSION,
+            FunnyMod.id("multiworld_" + Paths.get(dir.getFileName().toString()).toString().toLowerCase().replaceAll("[^a-z0-9_]", "_"))
+        );
 
         ServerLevel level = new ServerLevel(
                 server,
                 executor,
                 access,
                 serverLevelData,
-                Level.OVERWORLD,
+                dimensionKey,  // Eindeutiger Key statt Level.OVERWORLD
                 overworldStem,
                 false,           // isDebug
                 seed,
