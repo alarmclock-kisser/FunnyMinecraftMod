@@ -266,8 +266,19 @@ public final class WorldTeleporterMenu {
         ServerLevel targetLevel = targetOpt.get();
         FunnyMod.LOGGER.info("[WorldTeleporter] Ziel-Level gefunden: Dimension {}", targetLevel.dimension());
         
-        // Finde einen sicheren Landepunkt
-        BlockPos landingPos = findSafeLanding(targetLevel);
+        // 1. Suche zuerst nach einem WorldTeleporter-Block in der Zielwelt
+        BlockPos landingPos = findWorldTeleporterInLevel(targetLevel, p.getBlockX(), p.getBlockZ());
+        
+        // 2. Fallback: Welt-Spawn-Punkt verwenden
+        if (landingPos == null) {
+            landingPos = findWorldSpawn(targetLevel);
+        }
+        
+        // 3. Letzter Fallback: Suche irgendwo einen sicheren Punkt
+        if (landingPos == null) {
+            landingPos = findSafeLanding(targetLevel);
+        }
+        
         if (landingPos == null) {
             FunnyMod.LOGGER.warn("[WorldTeleporter] Kein sicherer Landepunkt in '{}' gefunden!", worldName);
             p.sendSystemMessage(Component.literal("Kein sicherer Landepunkt in '" + worldName + "' gefunden!").withStyle(ChatFormatting.RED));
@@ -284,7 +295,6 @@ public final class WorldTeleporterMenu {
         }
 
         // Teleportiere den Spieler - genau wie beim PadMenu
-        // landingPos ist die Position des Blocks, feet ist die Position darüber
         BlockPos feet = landingPos.above();
         
         FunnyMod.LOGGER.info("[WorldTeleporter] Teleportiere {} von {} {} {} nach {} {} {} (Dimension: {})", 
@@ -302,21 +312,65 @@ public final class WorldTeleporterMenu {
         FunnyMod.LOGGER.info("[WorldTeleporter] Teleport {} (success: {})", success ? "erfolgreich" : "fehlgeschlagen", success);
         
         if (success) {
-            p.setDeltaMovement(Vec3.ZERO);  // Keine Bewegung
-            p.fallDistance = 0;              // Fall-Distanz zurücksetzen
+            p.setDeltaMovement(Vec3.ZERO);
+            p.fallDistance = 0;
             
             p.sendSystemMessage(Component.literal("Teleportiert zu: " + formatWorldName(worldName) + 
                               " (" + landingPos.getX() + ", " + landingPos.getY() + ", " + landingPos.getZ() + ")")
                               .withStyle(ChatFormatting.GREEN));
             
-            // Schließe das Dialog-Fenster
             p.connection.send(net.minecraft.network.protocol.common.ClientboundClearDialogPacket.INSTANCE);
-            
-            // Entferne das Menü
             ACTIVE.remove(p.getUUID());
         } else {
             p.sendSystemMessage(Component.literal("Teleport fehlgeschlagen!").withStyle(ChatFormatting.RED));
         }
+    }
+    
+    /**
+     * Sucht nach einem WorldTeleporter-Block in der Zielwelt.
+     * Gibt die Position des Blocks zurück, oder null wenn keiner gefunden wurde.
+     */
+    private static BlockPos findWorldTeleporterInLevel(ServerLevel level, int nearX, int nearZ) {
+        // Suche in einem Radius von 256 Blöcken um (0,0) und um die Quelle
+        int searchRadius = 256;
+        
+        for (int dx = -searchRadius; dx <= searchRadius; dx += 16) {
+            for (int dz = -searchRadius; dz <= searchRadius; dz += 16) {
+                for (int dy = -64; dy <= 320; dy += 16) {
+                    BlockPos pos = new BlockPos(dx, dy, dz);
+                    if (level.getBlockState(pos).is(WorldTeleporter.BLOCK)) {
+                        FunnyMod.LOGGER.info("[WorldTeleporter] WorldTeleporter-Block in Zielwelt gefunden bei {} {} {}", 
+                            pos.getX(), pos.getY(), pos.getZ());
+                        return pos;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+    
+    /**
+     * Findet den Welt-Spawn-Punkt der Zielwelt.
+     */
+    private static BlockPos findWorldSpawn(ServerLevel level) {
+        var respawnData = level.getRespawnData();
+        if (respawnData != null) {
+            return respawnData.pos();
+        }
+        // Fallback: Suche den höchsten festen Block bei (0,0)
+        for (int y = level.getMaxY(); y > level.getMinY(); y--) {
+            BlockPos test = new BlockPos(0, y, 0);
+            var state = level.getBlockState(test);
+            if (!state.getShape(level, test).isEmpty()) {
+                BlockPos above1 = test.above();
+                BlockPos above2 = test.above(2);
+                if (level.isEmptyBlock(above1) && level.isEmptyBlock(above2) &&
+                    level.getFluidState(above1).isEmpty() && level.getFluidState(above2).isEmpty()) {
+                    return test;
+                }
+            }
+        }
+        return null;
     }
     
     /**

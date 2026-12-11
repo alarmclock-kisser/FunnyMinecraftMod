@@ -93,20 +93,8 @@ public final class Hearthstone extends SimplePolymerItem {
     private static void nearest(ServerPlayer p,ServerLevel world){
         de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] {} teleportiere in Welt (Dimension: {})", 
             p.getName().getString(), world.dimension().identifier());
-        var origin=p.position();var candidates=new ArrayList<>(PadAtlas.pads(world));
-        de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] {} Pads in dieser Welt gefunden", candidates.size());
-        candidates.sort(Comparator.comparingDouble(key->{var pos=BlockPos.of(key);return origin.distanceToSqr(pos.getX()+0.5,pos.getY()+1,pos.getZ()+0.5);}));
-        for(var key:candidates){var pos=BlockPos.of(key);
-            if(!world.getWorldBorder().isWithinBounds(pos))continue;
-            if(!world.getBlockState(pos).is(TeleportPad.BLOCK)){PadAtlas.change(world,pos,false);continue;}
-            if(PadMenu.safeLanding(p,world,pos)){
-                de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] Teleportiere zu Pad {} {} {} in Welt {}", 
-                    pos.getX(), pos.getY(), pos.getZ(), world.dimension().identifier());
-                PadMenu.travel(p,world,pos);
-            }
-            return;
-        }
-        de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] Kein Pad gefunden, verwende Respawn-Fallback");
+        
+        // Hearthstone geht zum Respawn-Punkt (weltgebunden), NICHT zu Pads
         respawnFallback(p);
     }
     private static void respawnFallback(ServerPlayer player){
