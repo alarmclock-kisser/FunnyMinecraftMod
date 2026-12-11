@@ -112,13 +112,35 @@ public final class Hearthstone extends SimplePolymerItem {
     private static void respawnFallback(ServerPlayer player){
         de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] Respawn-Fallback für {} in Welt {}", 
             player.getName().getString(), player.level().dimension().identifier());
-        // Reuse vanilla's bed, respawn-anchor, forced-spawn and world-spawn lookup.
-        // false means that looking up an anchor does not consume a charge.
+        
+        // Finde den Respawn-Punkt
         var target=player.findRespawnPositionAndUseSpawnBlock(false,TeleportTransition.DO_NOTHING);
+        
         de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] Respawn-Ziel: Welt {}, Position {} {} {}", 
             target.newLevel().dimension().identifier(), 
             target.position().x, target.position().y, target.position().z);
-        var world=target.newLevel();var position=target.position();var feet=BlockPos.containing(position);
+        
+        var world=target.newLevel();
+        var position=target.position();
+        
+        // WICHTIG: Wenn der Respawn-Punkt in einer anderen Welt ist als der Spieler,
+        // dann verwende den Weltspawn der AKTUELLEN Welt (weltgebundener Hearthstone)
+        ServerLevel currentWorld = player.level();
+        if (world != currentWorld) {
+            de.funnymod.FunnyMod.LOGGER.warn("[Hearthstone] Respawn-Punkt ist in anderer Welt ({} statt {})! Verwende Welt-Spawn.", 
+                world.dimension().identifier(), currentWorld.dimension().identifier());
+            
+            // Verwende den Weltspawn der aktuellen Welt aus deren RespawnData
+            var respawnData = currentWorld.getRespawnData();
+            if (respawnData != null) {
+                position = Vec3.atCenterOf(respawnData.pos());
+                world = currentWorld;
+                de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] Neuer Welt-Spawn: {} {} {}", 
+                    position.x, position.y, position.z);
+            }
+        }
+        
+        var feet=BlockPos.containing(position);
         var box=player.getBoundingBox().move(position.x-player.getX(),position.y-player.getY(),position.z-player.getZ());
         if(!world.getWorldBorder().isWithinBounds(feet) || !world.noCollision(null,box)
                 || world.noCollision(null,box.move(0,-0.05,0))
