@@ -1,0 +1,34 @@
+Calculating task graph as no cached configuration is available for tasks: clean build
+
+> Configure project :
+Fabric Loom: 1.19.7
+
+> Task :validateAccessWidener NO-SOURCE
+> Task :clean
+> Task :processTestResources NO-SOURCE
+> Task :processIncludeJars
+> Task :processClientResources
+> Task :sourcesJar
+> Task :processResources
+
+> Task :compileJava
+Hinweis: Einige Eingabedateien verwenden oder ├╝berschreiben eine veraltete API.
+Hinweis: Wiederholen Sie die Kompilierung mit -Xlint:deprecation, um Details zu erhalten.
+
+> Task :classes
+> Task :compileClientJava
+> Task :clientClasses
+> Task :compileTestJava NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :test NO-SOURCE
+> Task :check UP-TO-DATE
+> Task :jar
+> Task :assemble
+> Task :build
+> Task :copyModJarToServer
+
+[Incubating] Problems report is available at: file:///J:/Qwen%20seine%20Sachen/FunnyMinecraftMod/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 7s
+9 actionable tasks: 9 executed
+Configuration cache entry stored.
