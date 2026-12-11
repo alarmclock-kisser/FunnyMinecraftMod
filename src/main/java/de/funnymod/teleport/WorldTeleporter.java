@@ -45,7 +45,13 @@ public final class WorldTeleporter extends Block implements PolymerTexturedBlock
             for (var player : server.getPlayerList().getPlayers()) {
                 var under = player.blockPosition().below();
                 if (standing(player, under) && !WorldTeleporterMenu.hasActiveMenu(player)) {
-                    WorldTeleporterMenu.open(player, under);
+                    // Prüfen ob Menü kürzlich vom Nutzer geschlossen wurde
+                    if (!WorldTeleporterMenu.isLocked(player, under)) {
+                        WorldTeleporterMenu.open(player, under);
+                    }
+                } else {
+                    // Spieler hat Block verlassen → Lock zurücksetzen
+                    WorldTeleporterMenu.clearLock(player.getUUID());
                 }
             }
         });

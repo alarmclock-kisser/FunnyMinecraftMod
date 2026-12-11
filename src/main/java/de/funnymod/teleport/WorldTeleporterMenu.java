@@ -27,6 +27,7 @@ public final class WorldTeleporterMenu {
     public static final String TITLE = "dialog.funnymod.world_teleporter";
     private static final String CMD = "funnyworld";
     private static final Map<UUID, Menu> ACTIVE = new HashMap<>();
+    private static final Map<UUID, Long> CLOSED_AT = new HashMap<>(); // Timestamp when user closed menu
     private static int sequence;
 
     private static final class Menu {
@@ -103,6 +104,41 @@ public final class WorldTeleporterMenu {
     }
 
     /**
+     * Prüft ob das Menü für einen Spieler gesperrt ist (kürzlich vom Nutzer geschlossen).
+     * Lock wird nach 3 Sekunden oder wenn der Spieler den Block verlässt zurückgesetzt.
+     */
+    public static boolean isLocked(ServerPlayer p, BlockPos blockPos) {
+        Long closedAt = CLOSED_AT.get(p.getUUID());
+        if (closedAt == null) {
+            return false; // Nie geschlossen → nicht gesperrt
+        }
+        
+        long elapsed = System.currentTimeMillis() - closedAt;
+        if (elapsed > 3000) {
+            // 3 Sekunden vergangen → Lock aufheben
+            CLOSED_AT.remove(p.getUUID());
+            return false;
+        }
+        
+        // Prüfen ob Spieler noch auf dem Block steht
+        BlockPos under = p.blockPosition().below();
+        if (!under.equals(blockPos)) {
+            // Spieler hat Block verlassen → Lock aufheben
+            CLOSED_AT.remove(p.getUUID());
+            return false;
+        }
+        
+        return true; // Noch gesperrt
+    }
+    
+    /**
+     * Setzt das Lock für einen Spieler zurück (z.B. wenn er den Block verlässt).
+     */
+    public static void clearLock(UUID uuid) {
+        CLOSED_AT.remove(uuid);
+    }
+
+    /**
      * Öffnet das World Teleporter Menü für einen Spieler.
      */
     public static void open(ServerPlayer p, BlockPos pos) {
@@ -123,6 +159,7 @@ public final class WorldTeleporterMenu {
      */
     public static void removeMenu(UUID playerId) {
         ACTIVE.remove(playerId);
+        CLOSED_AT.remove(playerId);
     }
 
     /**
@@ -349,8 +386,9 @@ public final class WorldTeleporterMenu {
     private static ActionButton closeButton(Menu m, ServerPlayer p) {
         ClickEvent clickEvent = m.action(() -> {
             p.connection.send(net.minecraft.network.protocol.common.ClientboundClearDialogPacket.INSTANCE);
-            // Menü entfernen, damit es beim nächsten Betreten wieder aufgeht
+            // Menü entfernen und Flag setzen, damit es nicht sofort wieder öffnet
             ACTIVE.remove(p.getUUID());
+            CLOSED_AT.put(p.getUUID(), System.currentTimeMillis());
         });
         return new ActionButton(
             new CommonButtonData(Component.literal("Schließen"), 100),
