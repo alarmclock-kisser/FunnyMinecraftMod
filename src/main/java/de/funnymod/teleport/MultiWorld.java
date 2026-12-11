@@ -157,10 +157,16 @@ public final class MultiWorld {
         Path baseDir = mainWorldPath.getParent() != null ? mainWorldPath.getParent() : mainWorldPath;
         LOG.info("MultiWorld: Basisverzeichnis: {}", baseDir);
 
-        // 3. LevelStorageSource des Servers holen
-        LevelStorageSource storageSource = getField(MinecraftServer.class, server, "storageSource");
+        // 3. LevelStorageAccess des Servers holen (das Feld heißt storageSource, ist aber vom Typ LevelStorageAccess)
+        LevelStorageSource.LevelStorageAccess mainAccess = getField(MinecraftServer.class, server, "storageSource");
+        if (mainAccess == null) {
+            LOG.error("MultiWorld: LevelStorageAccess nicht verfügbar.");
+            return;
+        }
+        // Den LevelStorageSource vom Access holen (parent())
+        LevelStorageSource storageSource = mainAccess.parent();
         if (storageSource == null) {
-            LOG.error("MultiWorld: LevelStorageSource nicht verfügbar.");
+            LOG.error("MultiWorld: LevelStorageSource (parent) nicht verfügbar.");
             return;
         }
 
