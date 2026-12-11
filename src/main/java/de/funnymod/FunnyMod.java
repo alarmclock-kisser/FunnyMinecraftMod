@@ -21,6 +21,7 @@ public class FunnyMod implements ModInitializer {
 		de.funnymod.survival.ClimbingRope.initialize();
 		de.funnymod.teleport.TeleportPad.initialize();
 		de.funnymod.teleport.WorldTeleporter.initialize();
+		de.funnymod.teleport.MultiWorld.initialize();
 		de.funnymod.teleport.Hearthstone.initialize();
 		de.funnymod.miner.AutoMiner.initialize();
 		de.funnymod.placer.PlacerBlock.initialize();

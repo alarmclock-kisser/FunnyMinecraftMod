@@ -5,7 +5,6 @@ import de.funnymod.item.FunnyItems;
 import eu.pb4.polymer.blocks.api.*;
 import eu.pb4.polymer.core.api.item.PolymerBlockItem;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
@@ -32,7 +31,8 @@ public final class WorldTeleporter extends Block implements PolymerTexturedBlock
     public static void initialize() {
         Registry.register(BuiltInRegistries.BLOCK, FunnyMod.id("world_teleporter"), BLOCK);
         
-        // Item erstellen - das Model wird automatisch über die JSON-Datei gefunden
+        // Item erstellen - PolymerBlockItem verwendet automatisch das Block-Model
+        // Wir müssen das Item-Model explizit über die Resource Location setzen
         var item = FunnyItems.register("world_teleporter", 
             p -> new PolymerBlockItem(BLOCK, p, Items.STONE, true), 
             new Item.Properties().useBlockDescriptionPrefix()

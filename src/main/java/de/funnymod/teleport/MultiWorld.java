@@ -1,0 +1,382 @@
+package de.funnymod.teleport;
+
+import com.google.common.collect.ImmutableList;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.minecraft.core.LayeredRegistryAccess;
+import net.minecraft.core.Registry;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.RegistryLayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.dedicated.DedicatedServer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.storage.LevelDataAndDimensions;
+import net.minecraft.world.level.storage.LevelStorageSource;
+import net.minecraft.world.level.storage.ServerLevelData;
+import net.minecraft.world.level.storage.WorldData;
+import de.funnymod.FunnyMod;
+import org.slf4j.Logger;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Properties;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+
+/**
+ * MultiWorld: lädt zusätzliche Welten aus level1-name, level2-name, … der server.properties.
+ *
+ * Die Werte dürfen absolute Pfade (mit level.dat) oder Ordnernamen sein (relativ zum
+ * Server-Root / saves-Ordner). level1-type/level1-seed werden toleriert, aber nicht
+ * benötigt – jede Welt bringt ihr eigenes level.dat inkl. Generator mit.
+ *
+ * Zusaätzlich geladene Welten werden NICHT in die levels-Map des Servers geschrieben
+ * (dort würde der Dimension-Key "overworld" kollidieren), sondern in der eigenen
+ * Liste {@link #getExtraLevels()} verwaltet.
+ *
+ * Die Welt-Parser-Logik ({@link WorldEntryParser}) ist bewusst von Minecraft-getrennt,
+ * damit sie ohne MC-Runtime unit-getestet werden kann.
+ */
+public final class MultiWorld {
+    private static final Logger LOG = FunnyMod.LOGGER;
+    private static final List<ServerLevel> extraLevels = new ArrayList<>();
+    private static boolean attempted = false;
+
+    private MultiWorld() {}
+
+    // ── Öffentliche API ──────────────────────────────────────────────────────
+
+    public static void initialize() {
+        ServerLifecycleEvents.SERVER_STARTED.register(MultiWorld::onServerStarted);
+        ServerLifecycleEvents.SERVER_STOPPING.register(MultiWorld::onServerStopping);
+    }
+
+    /** Alle zusätzlich geladenen Welten (nicht in der server.levels-Map). */
+    public static List<ServerLevel> getExtraLevels() {
+        return List.copyOf(extraLevels);
+    }
+
+    /** Sucht eine Welt (overworld-Dimension) – erst in den Extras, dann in den Server-Levels. */
+    public static Optional<ServerLevel> findByName(MinecraftServer server, String nameOrPath) {
+        String wanted = Paths.get(nameOrPath).getFileName() != null
+                ? Paths.get(nameOrPath).getFileName().toString()
+                : nameOrPath;
+        for (ServerLevel level : extraLevels) {
+            if (saveFolderName(level).equalsIgnoreCase(wanted)) return Optional.of(level);
+        }
+        for (ServerLevel level : server.getAllLevels()) {
+            String dimPath = level.dimension().identifier().getPath();
+            if (dimPath.equalsIgnoreCase(wanted)) return Optional.of(level);
+        }
+        return Optional.empty();
+    }
+
+    /** Alle Welten (Extras + Server-Levels) mit Save-Ordner-Namen. */
+    public static List<WorldEntry> listAll(MinecraftServer server) {
+        List<WorldEntry> result = new ArrayList<>();
+        for (ServerLevel lvl : extraLevels) {
+            result.add(new WorldEntry(saveFolderName(lvl), lvl, true));
+        }
+        for (ServerLevel lvl : server.getAllLevels()) {
+            // Nur Overworld-Dimensionen, keine Nether/End
+            String dimPath = lvl.dimension().identifier().getPath();
+            if (!dimPath.equals(Level.NETHER.identifier().getPath())
+                    && !dimPath.equals(Level.END.identifier().getPath())) {
+                result.add(new WorldEntry(saveFolderName(lvl), lvl, false));
+            }
+        }
+        return result;
+    }
+
+    // ── Lifecycle ────────────────────────────────────────────────────────────
+
+    private static void onServerStarted(MinecraftServer server) {
+        if (attempted) return;
+        attempted = true;
+        try {
+            loadExtraWorlds(server);
+        } catch (Throwable t) {
+            LOG.error("MultiWorld: Unerwarteter Fehler beim Laden zusätzlicher Welten", t);
+        }
+    }
+
+    private static void onServerStopping(MinecraftServer server) {
+        for (ServerLevel lvl : extraLevels) {
+            try {
+                LOG.info("MultiWorld: Speichere extra Welt '{}'…", saveFolderName(lvl));
+                lvl.save(null, true, false);
+                lvl.getChunkSource().close();
+            } catch (Throwable t) {
+                LOG.warn("MultiWorld: Fehler beim Speichern von '{}'", saveFolderName(lvl), t);
+            }
+        }
+        extraLevels.clear();
+        extraLevelNames.clear();
+        attempted = false;
+    }
+
+    // ── Laden ────────────────────────────────────────────────────────────────
+
+    private static void loadExtraWorlds(MinecraftServer server) {
+        if (!(server instanceof DedicatedServer)) return;
+
+        Path propsFile = server.getServerDirectory().resolve("server.properties");
+        if (!Files.exists(propsFile)) {
+            LOG.debug("MultiWorld: keine server.properties gefunden, überspringe.");
+            return;
+        }
+
+        // 1. Einträge parsen
+        List<WorldEntryParser.Entry> entries;
+        try (Reader r = Files.newBufferedReader(propsFile)) {
+            Properties props = new Properties();
+            props.load(r);
+            entries = WorldEntryParser.parse(props);
+        } catch (IOException e) {
+            LOG.warn("MultiWorld: konnte server.properties nicht lesen: {}", e.getMessage());
+            return;
+        }
+        if (entries.isEmpty()) {
+            LOG.debug("MultiWorld: keine level<n>-name-Einträge konfiguriert.");
+            return;
+        }
+        LOG.info("MultiWorld: {} zusätzliche Welt(en) konfiguriert.", entries.size());
+
+        // 2. Basisverzeichnis bestimmen (wo die Welten liegen)
+        Path mainWorldPath = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
+        Path baseDir = mainWorldPath.getParent() != null ? mainWorldPath.getParent() : mainWorldPath;
+        LOG.info("MultiWorld: Basisverzeichnis: {}", baseDir);
+
+        // 3. LevelStorageSource des Servers holen
+        LevelStorageSource storageSource = getField(MinecraftServer.class, server, "storageSource");
+        if (storageSource == null) {
+            LOG.error("MultiWorld: LevelStorageSource nicht verfügbar.");
+            return;
+        }
+
+        // 4. Executor + Registries vom Server holen
+        Executor executor = getField(MinecraftServer.class, server, "executor");
+        if (executor == null) {
+            executor = Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "MultiWorld-ChunkLoader");
+                t.setDaemon(true);
+                return t;
+            });
+        }
+        LayeredRegistryAccess<RegistryLayer> registries = server.registries();
+        Registry<LevelStem> levelStemRegistry = registries
+                .compositeAccess()
+                .lookupOrThrow(net.minecraft.core.registries.Registries.LEVEL_STEM);
+
+        // 5. Jede Welt laden
+        for (WorldEntryParser.Entry entry : entries) {
+            try {
+                ServerLevel lvl = loadOne(server, entry, baseDir, storageSource, executor, levelStemRegistry);
+                if (lvl != null) {
+                    extraLevels.add(lvl);
+                    extraLevelNames.add(entry.name());  // Namen für saveFolderName() merken
+                    LOG.info("MultiWorld: ✓ '{}' als ServerLevel geladen.", entry.name());
+                }
+            } catch (Throwable t) {
+                LOG.error("MultiWorld: Welt '{}' konnte nicht geladen werden: {}", entry.name(), t.getMessage());
+                LOG.debug("MultiWorld: Details:", t);
+            }
+        }
+        LOG.info("MultiWorld: {} zusätzliche Welt(en) aktiv.", extraLevels.size());
+    }
+
+    /** Lädt eine einzelne Welt. */
+    private static ServerLevel loadOne(
+            MinecraftServer server,
+            WorldEntryParser.Entry entry,
+            Path baseDir,
+            LevelStorageSource storageSource,
+            Executor executor,
+            Registry<LevelStem> levelStemRegistry) throws Exception {
+
+        // 1. Verzeichnis auflösen (absoluter Pfad oder relativ zum baseDir)
+        Path dir = WorldEntryParser.resolveDir(baseDir, entry);
+        if (dir == null) {
+            LOG.warn("MultiWorld: '{}' nicht gefunden (weder absolut noch unter {}).",
+                    entry.name(), baseDir);
+            return null;
+        }
+        LOG.info("MultiWorld: Lade '{}' aus {}…", entry.name(), dir);
+
+        // 2. LevelStorageAccess erstellen (privater Konstruktor)
+        LevelStorageSource.LevelStorageAccess access = createAccess(storageSource, dir);
+        if (access == null) return null;
+
+        // 3. Level-Daten fixen und lesen
+        var dynamic = access.getUnfixedDataTag(false);
+        if (dynamic == null) {
+            LOG.warn("MultiWorld: level.dat von '{}' ist leer/ungültig.", entry.name());
+            return null;
+        }
+        var dataConfig = LevelStorageSource.readDataConfig(dynamic);
+        
+        // HolderLookup.Provider aus der RegistryAccess holen
+        HolderLookup.Provider holderProvider = (HolderLookup.Provider) server.registryAccess();
+        
+        LevelDataAndDimensions dataAndDims = LevelStorageSource.getLevelDataAndDimensions(
+                access, dynamic, dataConfig, levelStemRegistry, holderProvider);
+
+        WorldData worldData = dataAndDims.worldDataAndGenSettings().data();
+        ServerLevelData serverLevelData = worldData.overworldData();
+        
+        // Seed aus WorldGenSettings holen (bereits dekodiert)
+        long seed = dataAndDims.worldDataAndGenSettings().genSettings().options().seed();
+
+        // 4. LevelStem für die Overworld-Dimension holen
+        LevelStem overworldStem = levelStemRegistry.getValue(LevelStem.OVERWORLD);
+        if (overworldStem == null) {
+            LOG.warn("MultiWorld: Kein Overworld-LevelStem in der Registry für '{}'.", entry.name());
+            return null;
+        }
+
+        // 5. ServerLevel instanziieren (analog zu MinecraftServer.createLevels)
+
+        ServerLevel level = new ServerLevel(
+                server,
+                executor,
+                access,
+                serverLevelData,
+                Level.OVERWORLD,
+                overworldStem,
+                false,           // isDebug
+                seed,
+                ImmutableList.of(),  // customSpawners
+                false            // enableCustomSpawners
+        );
+
+        return level;
+    }
+
+    // ── Hilfsmethoden (Reflection für private Felder/Konstruktoren) ──────────
+
+    /** Liest ein privates Feld einer Klasse (z. B. MinecraftServer.storageSource). */
+    @SuppressWarnings("unchecked")
+    private static <T> T getField(Class<?> owner, Object instance, String fieldName) {
+        try {
+            Field f = owner.getDeclaredField(fieldName);
+            f.setAccessible(true);
+            return (T) f.get(instance);
+        } catch (Exception e) {
+            LOG.debug("MultiWorld: Feld {}.{} nicht accessible: {}", owner.getSimpleName(), fieldName, e.getMessage());
+            return null;
+        }
+    }
+
+    private static LevelStorageSource.LevelStorageAccess createAccess(
+            LevelStorageSource storageSource, Path dir) {
+        try {
+            // Konstruktor: private LevelStorageAccess(LevelStorageSource, String levelId, Path)
+            var ctor = LevelStorageSource.LevelStorageAccess.class.getDeclaredConstructor(
+                    LevelStorageSource.class, String.class, Path.class);
+            ctor.setAccessible(true);
+            String levelId = dir.getFileName().toString();
+            return ctor.newInstance(storageSource, levelId, dir);
+        } catch (Exception e) {
+            LOG.error("MultiWorld: LevelStorageAccess-Erstellung fehlgeschlagen: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** Gibt den Save-Ordner-Namen eines ServerLevel zurück. */
+    private static String saveFolderName(ServerLevel level) {
+        // Bei Extras: der Ordnername wurde beim Erstellen gesetzt; wir können ihn nicht direkt auslesen.
+        // Für Server-Levels: Dimension-Pfad (z. B. "overworld", "skylands_lore").
+        // Für MultiWorld-Extras: wir müssen den Namen beim Erstellen mitgeben.
+        // Hack: wir speichern den Namen in einer separaten Liste.
+        int idx = extraLevels.indexOf(level);
+        if (idx >= 0 && idx < extraLevelNames.size()) {
+            return extraLevelNames.get(idx);
+        }
+        // Fallback: Dimension-Pfad
+        return level.dimension().identifier().getPath();
+    }
+
+    /** Parallel zu extraLevels: die Save-Ordner-Namen der Extras. */
+    private static final List<String> extraLevelNames = new ArrayList<>();
+
+    // ── WorldEntry: Datenklasse für die Welten-Liste ─────────────────────────
+
+    /** Eine Welteintrag mit Save-Ordner-Name, ServerLevel und Flag ob extra. */
+    public record WorldEntry(String name, ServerLevel level, boolean isExtra) {}
+
+    // ── Interne Parser-Klasse (reine Logik, unit-testbar) ────────────────────
+
+    /**
+     * Parser für level&lt;n&gt;-name-Einträge aus server.properties.
+     * Trennt die Logik von Minecraft, damit sie ohne MC-Runtime testbar ist.
+     */
+    public static final class WorldEntryParser {
+        private static final int MAX_ENTRIES = 20;
+
+        /** Repräsentiert einen konfigurierten Welteintrag. */
+        public record Entry(int index, String name, String type, String seed) {
+            public Entry(int index, String name) {
+                this(index, name, null, null);
+            }
+        }
+
+        /**
+         * Parst alle level&lt;n&gt;-name-Einträge aus Properties.
+         * Toleriert level&lt;n&gt;-type und level&lt;n&gt;-seed (werden ignoriert).
+         *
+         * @param props die eingelesenen Properties
+         * @return Liste gefundener Einträge (aufsteigend nach index)
+         */
+        public static List<Entry> parse(Properties props) {
+            List<Entry> entries = new ArrayList<>();
+            for (int i = 1; i <= MAX_ENTRIES; i++) {
+                String name = props.getProperty("level" + i + "-name");
+                if (name != null && !name.isBlank()) {
+                    String type = props.getProperty("level" + i + "-type");
+                    String seed = props.getProperty("level" + i + "-seed");
+                    entries.add(new Entry(i, name.trim(), type, seed));
+                }
+            }
+            return entries;
+        }
+
+        /**
+         * Löst das Verzeichnis für einen Eintrag auf.
+         * @param baseDir das Basisverzeichnis (z. B. Parent des Server-Roots)
+         * @param entry    der Welteintrag
+         * @return Pfad zum Welt-Verzeichnis oder null wenn nicht gefunden
+         */
+        public static Path resolveDir(Path baseDir, Entry entry) {
+            String name = entry.name();
+            Path abs = Paths.get(name);
+
+            // 1. Absoluter Pfad mit level.dat?
+            if (abs.isAbsolute() && Files.isDirectory(abs) && Files.exists(abs.resolve("level.dat"))) {
+                return abs;
+            }
+
+            // 2. Relativ zum baseDir?
+            Path rel = baseDir.resolve(name);
+            if (Files.isDirectory(rel) && Files.exists(rel.resolve("level.dat"))) {
+                return rel;
+            }
+
+            // 3. Absoluter Pfad ohne level.dat-Check (vielleicht level.dat fehlt, Welt ist trotzdem da)
+            if (abs.isAbsolute() && Files.isDirectory(abs)) {
+                return abs;
+            }
+
+            return null;
+        }
+    }
+}

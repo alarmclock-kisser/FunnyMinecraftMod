@@ -2,6 +2,7 @@ package de.funnymod.miner;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import de.funnymod.machine.MachineChunkLoader;
 import net.minecraft.core.*;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
@@ -76,6 +77,10 @@ public final class MinerEntity extends BaseContainerBlockEntity implements World
 
     static void tick(Level l,BlockPos pos,BlockState machine,MinerEntity self){
         var world=(ServerLevel)l;
+        
+        // Chunk-Loading sicherstellen, damit der Miner auch ohne Spieler in der Nähe arbeitet
+        MachineChunkLoader.ensureChunkLoaded(world, pos);
+        
         if(world.getGameTime()%8==0)self.pullToolsFromChests(world);
         self.work(world,pos.relative(machine.getValue(BlockStateProperties.FACING)));
     }

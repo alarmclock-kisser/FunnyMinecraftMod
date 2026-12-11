@@ -1,6 +1,7 @@
 package de.funnymod.placer;
 
 import java.util.ArrayList;
+import de.funnymod.machine.MachineChunkLoader;
 import net.minecraft.core.*;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -37,11 +38,16 @@ public final class PlacerEntity extends BaseContainerBlockEntity {
     @Override protected void loadAdditional(ValueInput in){super.loadAdditional(in);clock.load(in);items=NonNullList.withSize(16,ItemStack.EMPTY);ContainerHelper.loadAllItems(in,items);}
 
     static void tick(Level level,BlockPos pos,BlockState state,PlacerEntity machine){
+        var world=(ServerLevel)level;
+        
+        // Chunk-Loading sicherstellen, damit der Placer auch ohne Spieler in der Nähe arbeitet
+        MachineChunkLoader.ensureChunkLoaded(world, pos);
+        
         boolean wasPowered=machine.clock.powered();
         boolean act=machine.clock.advance(level.hasNeighborSignal(pos),level.getGameTime());
         if(act || wasPowered!=machine.clock.powered())machine.setChanged();
         if(!act)return;
-        var world=(ServerLevel)level;var dir=state.getValue(BlockStateProperties.FACING);
+        var dir=state.getValue(BlockStateProperties.FACING);
         for(int slot=0;slot<machine.getContainerSize();slot++)
             if(machine.trySlot(world,dir,machine,slot))return;
         for(var side:Direction.values()){

@@ -116,6 +116,7 @@ public final class WorldTeleporterMenu {
         
         var buttons = new ArrayList<ActionButton>();
         var worlds = getAvailableWorlds(p.level().getServer());
+        var currentWorldName = p.level().dimension().identifier().getPath();
         
         if (worlds.isEmpty()) {
             // Keine Welten konfiguriert
@@ -135,6 +136,12 @@ public final class WorldTeleporterMenu {
         // Für jede Welt einen Button erstellen
         for (String worldName : worlds) {
             String display = formatWorldName(worldName);
+            
+            // Markiere die aktuelle Welt
+            if (worldName.equals(currentWorldName)) {
+                display += " (aktuelle Welt)";
+            }
+            
             ClickEvent clickEvent = m.action(() -> teleportToWorld(p, m, worldName));
             
             var button = new ActionButton(
@@ -159,33 +166,22 @@ public final class WorldTeleporterMenu {
 
     /**
      * Gibt eine Liste aller verfügbaren Welten zurück.
+     * Die Namen werden so angezeigt wie die Save-Ordner heißen.
+     * Nutzt MultiWorld für zusätzliche Welten aus server.properties.
      */
     private static List<String> getAvailableWorlds(MinecraftServer server) {
         List<String> worlds = new ArrayList<>();
         
-        // Konfigurierte Welten aus der Config laden
-        List<String> configuredWorlds = WorldConfig.getWorldNames();
-        worlds.addAll(configuredWorlds);
+        // MultiWorld: alle Welten (Extras + Server-Levels) auflisten
+        List<MultiWorld.WorldEntry> allWorlds = MultiWorld.listAll(server);
         
-        // Zusätzlich: Alle echten Level vom Server hinzufügen (falls nicht schon konfiguriert)
-        for (ServerLevel level : server.getAllLevels()) {
-            String name = level.dimension().identifier().getPath();
-            if (!worlds.contains(name) && isTeleportable(level)) {
-                worlds.add(name);
+        for (MultiWorld.WorldEntry entry : allWorlds) {
+            if (!worlds.contains(entry.name())) {
+                worlds.add(entry.name());
             }
         }
         
         return worlds;
-    }
-
-    /**
-     * Prüft ob ein Level teleportierbar ist (nicht Nether/End für World Teleporter).
-     */
-    private static boolean isTeleportable(ServerLevel level) {
-        // Nur Overworld-artige Dimensionen erlauben
-        String dimension = level.dimension().identifier().getPath();
-        return dimension.contains("overworld") || dimension.contains("skylands") || 
-               dimension.contains("skyblock") || !dimension.equals("the_nether") && !dimension.equals("the_end");
     }
 
     /**
@@ -200,34 +196,47 @@ public final class WorldTeleporterMenu {
      * Teleportiert den Spieler zu einer anderen Welt.
      */
     private static void teleportToWorld(ServerPlayer p, Menu m, String worldName) {
-        // Finde das Ziel-Level
-        ServerLevel targetLevel = null;
-        for (ServerLevel level : p.level().getServer().getAllLevels()) {
-            if (level.dimension().identifier().getPath().equals(worldName)) {
-                targetLevel = level;
-                break;
-            }
-        }
-
-        if (targetLevel == null) {
+        MinecraftServer server = p.level().getServer();
+        
+        // Finde das Ziel-Level über MultiWorld (prüft Extras + Server-Levels)
+        Optional<ServerLevel> targetOpt = MultiWorld.findByName(server, worldName);
+        
+        if (targetOpt.isEmpty()) {
             p.sendSystemMessage(Component.literal("Welt '" + worldName + "' nicht gefunden!").withStyle(ChatFormatting.RED));
             return;
         }
-
-        // Teleportiere den Spieler
-        // Finde einen sicheren Landepunkt (Spawn oder ersten geladenen Chunk)
+        
+        ServerLevel targetLevel = targetOpt.get();
+        
+        // Finde einen sicheren Landepunkt
         BlockPos landingPos = findSafeLanding(targetLevel);
         if (landingPos == null) {
             p.sendSystemMessage(Component.literal("Kein sicherer Landepunkt in '" + worldName + "' gefunden!").withStyle(ChatFormatting.RED));
             return;
         }
 
-        // Teleportiere
-        if (p.teleportTo(targetLevel, landingPos.getX() + 0.5, landingPos.getY(), landingPos.getZ() + 0.5, 
-                          Set.of(), p.getYRot(), p.getXRot(), true)) {
-            p.setDeltaMovement(Vec3.ZERO);
-            p.fallDistance = 0;
-            p.sendSystemMessage(Component.literal("Teleportiert zu: " + formatWorldName(worldName)).withStyle(ChatFormatting.GREEN));
+        // Prüfe ob der Landepunkt sicher ist (wie beim PadMenu)
+        if (!safeLanding(p, targetLevel, landingPos)) {
+            p.sendSystemMessage(Component.literal("Über dem Zielpunkt ist kein sicherer Platz!").withStyle(ChatFormatting.RED));
+            return;
+        }
+
+        // Teleportiere den Spieler - genau wie beim PadMenu
+        // landingPos ist die Position des Blocks, feet ist die Position darüber
+        BlockPos feet = landingPos.above();
+        
+        if (p.teleportTo(targetLevel, 
+                         landingPos.getX() + 0.5,  // X: Mitte des Blocks
+                         feet.getY(),                // Y: Oberhalb des Blocks
+                         landingPos.getZ() + 0.5,  // Z: Mitte des Blocks
+                         Set.of(), p.getYRot(), p.getXRot(), true)) {
+            
+            p.setDeltaMovement(Vec3.ZERO);  // Keine Bewegung
+            p.fallDistance = 0;              // Fall-Distanz zurücksetzen
+            
+            p.sendSystemMessage(Component.literal("Teleportiert zu: " + formatWorldName(worldName) + 
+                              " (" + landingPos.getX() + ", " + landingPos.getY() + ", " + landingPos.getZ() + ")")
+                              .withStyle(ChatFormatting.GREEN));
             
             // Schließe das Dialog-Fenster
             p.connection.send(net.minecraft.network.protocol.common.ClientboundClearDialogPacket.INSTANCE);
@@ -238,61 +247,83 @@ public final class WorldTeleporterMenu {
             p.sendSystemMessage(Component.literal("Teleport fehlgeschlagen!").withStyle(ChatFormatting.RED));
         }
     }
-
+    
     /**
-     * Findet einen sicheren Landepunkt in einer Welt.
+     * Prüft ob eine Position sicher zum Landen ist (wie beim PadMenu).
      */
-    private static BlockPos findSafeLanding(ServerLevel level) {
-        // Verwende die Welt-Spawn-Position als Standard
-        BlockPos spawn = new BlockPos(0, level.getSeaLevel() + 1, 0);
+    private static boolean safeLanding(ServerPlayer p, ServerLevel world, BlockPos pos) {
+        var feet = pos.above();
+        var box = p.getBoundingBox().move(pos.getX() + 0.5 - p.getX(), feet.getY() - p.getY(), pos.getZ() + 0.5 - p.getZ());
         
-        // Prüfe ob die Position sicher ist
-        if (isSafePosition(level, spawn)) {
-            return spawn;
+        if (!world.getWorldBorder().isWithinBounds(pos) || 
+            !world.noCollision(null, box) || 
+            !world.getFluidState(feet).isEmpty() || 
+            !world.getFluidState(feet.above()).isEmpty() ||
+            world.getBlockState(feet).is(BlockTags.FIRE) || 
+            world.getBlockState(feet.above()).is(BlockTags.FIRE)) {
+            return false;
         }
-        
-        // Suche in der Nähe nach einem sicheren Punkt
-        RandomSource random = level.getRandom();
-        for (int attempt = 0; attempt < 20; attempt++) {
-            int x = random.nextInt(100) - 50;
-            int z = random.nextInt(100) - 50;
-            
-            // Finde die Oberseite
-            int y = level.getMaxY() - 1;
-            while (y > level.getMinY()) {
-                BlockPos check = new BlockPos(x, y, z);
-                var state = level.getBlockState(check);
-                if (!state.getShape(level, check).isEmpty()) {
-                    break;
-                }
-                y--;
-            }
-            
-            BlockPos test = new BlockPos(x, y + 1, z);
-            if (y > level.getMinY() && isSafePosition(level, test)) {
-                return test;
-            }
-        }
-
-        return null;
+        return true;
     }
 
     /**
-     * Prüft ob eine Position sicher zum Landen ist.
+     * Findet einen sicheren Landepunkt in einer Welt.
+     * Gibt die Position des Blocks zurück, auf dem der Spieler stehen soll.
      */
-    private static boolean isSafePosition(ServerLevel level, BlockPos pos) {
-        BlockPos feet = pos.above();
-        var box = new AABB(
-            pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5,
-            pos.getX() + 1.5, pos.getY() + 2, pos.getZ() + 1.5
-        );
-
-        return level.getWorldBorder().isWithinBounds(pos) &&
-               level.noCollision(null, box) &&
-               level.getFluidState(feet).isEmpty() &&
-               level.getFluidState(feet.above()).isEmpty() &&
-               !level.getBlockState(feet).is(BlockTags.FIRE) &&
-               !level.getBlockState(feet.above()).is(BlockTags.FIRE);
+    private static BlockPos findSafeLanding(ServerLevel level) {
+        // Suche nach einem sicheren Punkt
+        RandomSource random = level.getRandom();
+        
+        // Versuche es zuerst bei (0, 100, 0)
+        for (int y = level.getMaxY(); y > level.getMinY(); y--) {
+            BlockPos test = new BlockPos(0, y, 0);
+            
+            // Prüfe ob dieser Block fest ist
+            var state = level.getBlockState(test);
+            if (!state.getShape(level, test).isEmpty()) {
+                // Prüfe ob die zwei Blöcke darüber frei sind (für den Spieler)
+                BlockPos above1 = test.above();
+                BlockPos above2 = test.above(2);
+                
+                if (level.isEmptyBlock(above1) && level.isEmptyBlock(above2) &&
+                    level.getFluidState(above1).isEmpty() && level.getFluidState(above2).isEmpty()) {
+                    return test; // Der Spieler steht auf test.above()
+                }
+            }
+        }
+        
+        // Suche in der Nähe von (0, 0)
+        for (int attempt = 0; attempt < 100; attempt++) {
+            int x = random.nextInt(200) - 100;
+            int z = random.nextInt(200) - 100;
+            
+            for (int y = level.getMaxY(); y > level.getMinY(); y--) {
+                BlockPos test = new BlockPos(x, y, z);
+                
+                // Prüfe ob dieser Block fest ist
+                var state = level.getBlockState(test);
+                if (!state.getShape(level, test).isEmpty()) {
+                    // Prüfe ob die zwei Blöcke darüber frei sind (für den Spieler)
+                    BlockPos above1 = test.above();
+                    BlockPos above2 = test.above(2);
+                    
+                    if (level.isEmptyBlock(above1) && level.isEmptyBlock(above2) &&
+                        level.getFluidState(above1).isEmpty() && level.getFluidState(above2).isEmpty()) {
+                        return test; // Der Spieler steht auf test.above()
+                    }
+                }
+            }
+        }
+        
+        return null;
+    }
+    
+    /**
+     * Gibt den Welt-Spawn-Punkt zurück.
+     */
+    private static BlockPos getWorldSpawn(ServerLevel level) {
+        // Fallback auf (0, 100, 0) - wir können nicht sicher auf getSpawnPos() zugreifen
+        return new BlockPos(0, 100, 0);
     }
 
     /**

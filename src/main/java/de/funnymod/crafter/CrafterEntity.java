@@ -1,5 +1,6 @@
 package de.funnymod.crafter;
 
+import de.funnymod.machine.MachineChunkLoader;
 import de.funnymod.machine.RedstonePulseClock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -62,9 +63,14 @@ public final class CrafterEntity extends BaseContainerBlockEntity implements Wor
     @Override protected void loadAdditional(ValueInput in){super.loadAdditional(in);clock.load(in);items=NonNullList.withSize(SIZE,ItemStack.EMPTY);ContainerHelper.loadAllItems(in,items);}
 
     static void tick(Level level,BlockPos pos,BlockState state,CrafterEntity self){
+        var world=(ServerLevel)level;
+        
+        // Chunk-Loading sicherstellen, damit der Crafter auch ohne Spieler in der Nähe arbeitet
+        MachineChunkLoader.ensureChunkLoaded(world, pos);
+        
         boolean was=self.clock.powered();boolean act=self.clock.advance(level.hasNeighborSignal(pos),level.getGameTime());
         if(act || was!=self.clock.powered())self.setChanged();
-        if(act && self.craft((ServerLevel)level))level.playSound(null,pos,SoundEvents.CRAFTER_CRAFT,SoundSource.BLOCKS,0.5f,1f);
+        if(act && self.craft(world))level.playSound(null,pos,SoundEvents.CRAFTER_CRAFT,SoundSource.BLOCKS,0.5f,1f);
     }
 
     private record Need(int position,Ingredient ingredient,int alternatives) {}
