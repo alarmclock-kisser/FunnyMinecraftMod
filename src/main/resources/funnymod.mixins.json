@@ -16,7 +16,8 @@
 		"ComposterWaterResetMixin",
 		"GiantTreeMixin",
 		"GrapplingSwingMixin",
-		"HearthstoneDeathMixin"
+		"HearthstoneDeathMixin",
+		"MultiWorldStorageMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

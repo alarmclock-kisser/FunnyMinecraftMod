@@ -292,6 +292,8 @@ public final class MultiWorld {
         // 2. LevelStorageAccess erstellen (privater Konstruktor)
         LevelStorageSource.LevelStorageAccess access = createAccess(storageSource, dir);
         if (access == null) return null;
+        LOG.info("MultiWorld: Quelle der gespeicherten Overworld-Chunks: {}",
+                access.getDimensionPath(Level.OVERWORLD));
 
         // 3. Level-Daten fixen und lesen
         var dynamic = access.getUnfixedDataTag(false);
@@ -471,8 +473,11 @@ public final class MultiWorld {
          * bewohnter Save und würde sonst als frisch generierte Welt erscheinen.
          */
         public static boolean hasSavedChunks(Path worldDir) {
-            return containsRegionFile(worldDir.resolve("region"))
-                    || containsRegionFile(worldDir.resolve("dimensions"));
+            // In current MC versions the Overworld lives under
+            // dimensions/minecraft/overworld; older layouts use region/ at root.
+            // Do not count the stale dimensions/funnymod/multiworld_* cache here.
+            return containsRegionFile(worldDir.resolve("dimensions/minecraft/overworld"))
+                    || containsRegionFile(worldDir.resolve("region"));
         }
 
         private static boolean containsRegionFile(Path root) {

@@ -188,10 +188,19 @@ class MultiWorldParserTest {
 
     @Test
     void hasSavedChunks_acceptsDimensionRegionFile(@TempDir Path worldDir) throws IOException {
-        Path regionDir = Files.createDirectories(worldDir.resolve("dimensions/minecraft/the_nether/region"));
+        Path regionDir = Files.createDirectories(worldDir.resolve("dimensions/minecraft/overworld/region"));
         Files.writeString(regionDir.resolve("r.0.0.mca"), "fake");
 
         assertTrue(WorldEntryParser.hasSavedChunks(worldDir));
+    }
+
+    @Test
+    void hasSavedChunks_ignoresOldFunnyModRuntimeDimensionCache(@TempDir Path worldDir) throws IOException {
+        Path staleCache = Files.createDirectories(worldDir.resolve(
+                "dimensions/funnymod/multiworld_second_skyland_sparse/region"));
+        Files.writeString(staleCache.resolve("r.0.0.mca"), "generated with wrong path");
+
+        assertFalse(WorldEntryParser.hasSavedChunks(worldDir));
     }
 
     @Test
