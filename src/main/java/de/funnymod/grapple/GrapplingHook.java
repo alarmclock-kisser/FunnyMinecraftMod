@@ -13,7 +13,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -41,11 +40,13 @@ import java.util.UUID;
 public final class GrapplingHook extends SimplePolymerItem {
     private static final int USE_DURATION = 72000;
     private static final int FULL_CHARGE_TICKS = 20;
-    // At 45 degrees this speed and gravity reach about 128 blocks on level ground.
-    private static final double FULL_SPEED = 2.733;
+    // At 45 degrees this speed and gravity reach about 384 blocks on level ground (3x the old range).
+    private static final double FULL_SPEED = 4.8;
     private static final double GRAVITY = 0.06;
-    private static final double MAX_ROPE_LENGTH = 384.0;
+    private static final double MAX_ROPE_LENGTH = 1152.0;
     private static final DustParticleOptions ROPE = new DustParticleOptions(0xb9a797, 0.8f);
+    // Bright glowing tip so the flying hook is clearly visible against any background.
+    private static final DustParticleOptions ARROW_GLOW = new DustParticleOptions(0x8be9fd, 2.0f);
     private static final Map<UUID, Hook> HOOKS = new HashMap<>();
     private static final Map<UUID, Charge> CHARGES = new HashMap<>();
     private static GrapplingHook item;
@@ -190,12 +191,15 @@ public final class GrapplingHook extends SimplePolymerItem {
                 hook.anchor = hit.getBlockPos();
                 hook.position = hit.getLocation().add(Vec3.atLowerCornerOf(hit.getDirection().getUnitVec3i()).scale(0.12));
                 hook.world.playSound(null, hook.anchor, SoundEvents.CHAIN_HIT, SoundSource.PLAYERS, 0.7f, 1.2f);
+                double blocksAway = hook.origin.distanceTo(Vec3.atCenterOf(hook.anchor));
+                player.sendOverlayMessage(Component.translatable("funnymod.grappling_hook.hit", Math.round(blocksAway)));
             } else {
                 hook.position = next;
                 if (atLimit) return false;
                 hook.velocity = hook.velocity.add(0, -GRAVITY, 0);
             }
-            hook.world.sendParticles(ParticleTypes.ELECTRIC_SPARK, hook.position.x, hook.position.y, hook.position.z, 1, 0, 0, 0, 0);
+            // Glowing arrow tip only; no rope or spark trail while the hook is still flying.
+            hook.world.sendParticles(ARROW_GLOW, hook.position.x, hook.position.y, hook.position.z, 1, 0, 0, 0, 0);
         } else {
             if (!hook.world.hasChunkAt(hook.anchor) || hook.world.getBlockState(hook.anchor).getCollisionShape(hook.world, hook.anchor).isEmpty()) return false;
             Vec3 eye = player.getEyePosition();
@@ -208,13 +212,13 @@ public final class GrapplingHook extends SimplePolymerItem {
                 hook.stuckTicks = distance >= hook.lastDistance - 0.015 ? hook.stuckTicks + 1 : 0;
                 hook.lastDistance = distance;
                 if (hook.stuckTicks > 15) return false;
-                Vec3 pull = hook.position.subtract(eye).normalize().scale(0.85);
+                Vec3 pull = hook.position.subtract(eye).normalize().scale(2.55);
                 player.setDeltaMovement(player.getDeltaMovement().scale(0.3).add(pull));
                 player.hurtMarked = true;
                 player.resetFallDistance();
             }
         }
-        if ((hook.ticks & 1) == 0) drawRope(hook.world, player.getEyePosition(), hook.position);
+        if (hook.anchor != null && (hook.ticks & 1) == 0) drawRope(hook.world, player.getEyePosition(), hook.position);
         return true;
     }
 

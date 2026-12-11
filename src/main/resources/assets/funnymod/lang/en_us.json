@@ -1,6 +1,7 @@
 {
   "item.funnymod.grappling_hook": "Grappling Hook Gun",
   "funnymod.grappling_hook.charge": "Grappling hook: %s %% charged",
+  "funnymod.grappling_hook.hit": "Grappling hook: hit %s blocks away",
   "block.funnymod.item_pipe": "Item Pipe",
   "block.funnymod.selective_item_pipe": "Selective Item Pipe",
   "funnymod.pipe.mode.first": "Distribution: First available",

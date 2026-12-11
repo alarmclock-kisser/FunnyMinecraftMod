@@ -1,6 +1,7 @@
 {
   "item.funnymod.grappling_hook": "Greifhakenkanone",
   "funnymod.grappling_hook.charge": "Greifhaken: %s %% geladen",
+  "funnymod.grappling_hook.hit": "Greifhaken: %s Blöcke entfernt getroffen",
   "block.funnymod.item_pipe": "Itemrohr",
   "block.funnymod.selective_item_pipe": "Selektives Itemrohr",
   "funnymod.pipe.mode.first": "Verteilung: Erstes verfügbares Ziel",
