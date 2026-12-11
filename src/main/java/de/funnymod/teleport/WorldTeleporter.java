@@ -24,7 +24,9 @@ public final class WorldTeleporter extends Block implements PolymerTexturedBlock
     public static final WorldTeleporter BLOCK = new WorldTeleporter();
     private final BlockState model;
     private WorldTeleporter() {
-        super(Properties.ofFullCopy(Blocks.STONE).setId(ResourceKey.create(Registries.BLOCK, FunnyMod.id("world_teleporter"))));
+        // Copy von Stein: hardness 2.5, droppt sich selbst mit Spitzhacke
+        super(Properties.ofFullCopy(Blocks.STONE)
+            .setId(ResourceKey.create(Registries.BLOCK, FunnyMod.id("world_teleporter"))));
         model = java.util.Objects.requireNonNull(PolymerBlockResourceUtils.requestBlock(BlockModelType.FULL_BLOCK,
                 PolymerBlockModel.of(FunnyMod.id("block/world_teleporter"))), "No free world teleporter model slot");
     }

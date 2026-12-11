@@ -269,6 +269,27 @@ public final class MultiWorld {
             return null;
         }
         LOG.info("MultiWorld: Lade '{}' aus {}…", entry.name(), dir);
+        
+        // Debug: Zeige was in diesem Verzeichnis ist
+        if (Files.exists(dir)) {
+            LOG.info("MultiWorld: Verzeichnis {} existiert. Inhalt:", dir);
+            try (var stream = Files.list(dir)) {
+                stream.forEach(p -> LOG.info("  - {}", p.getFileName()));
+            }
+        } else {
+            LOG.warn("MultiWorld: Verzeichnis {} existiert NICHT!", dir);
+        }
+        
+        // Prüfe ob region/ Verzeichnis existiert (dort sind die Chunks)
+        Path regionDir = dir.resolve("region");
+        if (Files.exists(regionDir)) {
+            try (var stream = Files.list(regionDir)) {
+                long chunkCount = stream.count();
+                LOG.info("MultiWorld: {} Chunk-Dateien in region/ gefunden.", chunkCount);
+            }
+        } else {
+            LOG.warn("MultiWorld: region/ Verzeichnis existiert nicht in {}!", dir);
+        }
 
         // 2. LevelStorageAccess erstellen (privater Konstruktor)
         LevelStorageSource.LevelStorageAccess access = createAccess(storageSource, dir);

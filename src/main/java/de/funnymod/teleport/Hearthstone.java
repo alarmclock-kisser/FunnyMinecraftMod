@@ -91,20 +91,33 @@ public final class Hearthstone extends SimplePolymerItem {
     }
     private static void clear(ServerPlayer player){var cast=CASTS.remove(player.getUUID());if(cast!=null)cast.bar().removeAllPlayers();}
     private static void nearest(ServerPlayer p,ServerLevel world){
+        de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] {} teleportiere in Welt (Dimension: {})", 
+            p.getName().getString(), world.dimension().identifier());
         var origin=p.position();var candidates=new ArrayList<>(PadAtlas.pads(world));
+        de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] {} Pads in dieser Welt gefunden", candidates.size());
         candidates.sort(Comparator.comparingDouble(key->{var pos=BlockPos.of(key);return origin.distanceToSqr(pos.getX()+0.5,pos.getY()+1,pos.getZ()+0.5);}));
         for(var key:candidates){var pos=BlockPos.of(key);
             if(!world.getWorldBorder().isWithinBounds(pos))continue;
             if(!world.getBlockState(pos).is(TeleportPad.BLOCK)){PadAtlas.change(world,pos,false);continue;}
-            if(PadMenu.safeLanding(p,world,pos))PadMenu.travel(p,world,pos);
+            if(PadMenu.safeLanding(p,world,pos)){
+                de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] Teleportiere zu Pad {} {} {} in Welt {}", 
+                    pos.getX(), pos.getY(), pos.getZ(), world.dimension().identifier());
+                PadMenu.travel(p,world,pos);
+            }
             return;
         }
+        de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] Kein Pad gefunden, verwende Respawn-Fallback");
         respawnFallback(p);
     }
     private static void respawnFallback(ServerPlayer player){
+        de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] Respawn-Fallback für {} in Welt {}", 
+            player.getName().getString(), player.level().dimension().identifier());
         // Reuse vanilla's bed, respawn-anchor, forced-spawn and world-spawn lookup.
         // false means that looking up an anchor does not consume a charge.
         var target=player.findRespawnPositionAndUseSpawnBlock(false,TeleportTransition.DO_NOTHING);
+        de.funnymod.FunnyMod.LOGGER.info("[Hearthstone] Respawn-Ziel: Welt {}, Position {} {} {}", 
+            target.newLevel().dimension().identifier(), 
+            target.position().x, target.position().y, target.position().z);
         var world=target.newLevel();var position=target.position();var feet=BlockPos.containing(position);
         var box=player.getBoundingBox().move(position.x-player.getX(),position.y-player.getY(),position.z-player.getZ());
         if(!world.getWorldBorder().isWithinBounds(feet) || !world.noCollision(null,box)
