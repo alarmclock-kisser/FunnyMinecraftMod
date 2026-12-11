@@ -214,12 +214,11 @@ public final class GrapplingHook extends SimplePolymerItem {
                 if (hook.stuckTicks > 15) return false;
                 Vec3 pull = hook.position.subtract(eye).normalize().scale(2.55);
                 Vec3 vel = player.getDeltaMovement().scale(0.3).add(pull);
-                // Sicherheitsbegrenzung: Auf großen Distanzen darf kein zu hoher
-                // Schwung aufgebaut werden, damit man nicht wild durch die Luft
-                // gewirbelt wird.
-                double maxSpeed = 1.6;
-                if (vel.length() > maxSpeed) {
-                    vel = vel.normalize().scale(maxSpeed);
+                // Beim Flug selbst bleibt alles schnell. Erst kurz vor dem
+                // Hookziel wird gedämpft, damit man am Ende nicht wild durch die
+                // Luft gewirbelt wird, sondern kontrolliert ankommt.
+                if (distance < 6.0 && vel.length() > 1.6) {
+                    vel = vel.normalize().scale(1.6);
                 }
                 // Nach oben bleibt der Auftrieb begrenzt: Am Hookziel steigt man
                 // rund 2 Blöcke hoch, um an Kanten heraufzukommen und sich seitlich

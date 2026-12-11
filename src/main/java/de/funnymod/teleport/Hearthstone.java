@@ -25,11 +25,11 @@ import java.util.*;
 
 /** Server-authoritative four-second cast; the client needs no custom packet or UI. */
 public final class Hearthstone extends SimplePolymerItem {
-    enum Tier { NORMAL(80), ETERNAL(55), RADIANT(36); final int ticks; Tier(int ticks){this.ticks=ticks;} }
+    enum Tier { NORMAL(80,false), ETERNAL(55,false), RADIANT(26,true); final int ticks; final boolean castWhileMoving; Tier(int ticks,boolean castWhileMoving){this.ticks=ticks;this.castWhileMoving=castWhileMoving;} }
     private final Tier tier;
     private static Item eternal,radiant;
     private static final Map<UUID,Cast> CASTS=new HashMap<>();
-    private record Cast(ServerLevel world,Vec3 start,InteractionHand hand,Item item,int ticks,ServerBossEvent bar) {}
+    private record Cast(ServerLevel world,Vec3 start,InteractionHand hand,Item item,int ticks,ServerBossEvent bar,boolean castWhileMoving) {}
     private Hearthstone(Properties properties,Tier tier){super(properties,Items.SHIELD,true);this.tier=tier;}
 
     public static void initialize(){
@@ -43,7 +43,7 @@ public final class Hearthstone extends SimplePolymerItem {
                 var cast=CASTS.get(player.getUUID());
                 if(cast!=null && (!player.isUsingItem() || player.getUsedItemHand()!=cast.hand() || !player.getUseItem().is(cast.item())
                         || !player.isAlive() || player.isPassenger() || player.level()!=cast.world()
-                        || player.position().distanceToSqr(cast.start())>0.01)){
+                        || (!cast.castWhileMoving() && player.position().distanceToSqr(cast.start())>0.01))){
                     clear(player);player.stopUsingItem();
                 }
             }
@@ -66,7 +66,7 @@ public final class Hearthstone extends SimplePolymerItem {
             clear(sp);
             var title=Component.empty().append(sp.getItemInHand(hand).getHoverName()).append(" · Wirken");
             var bar=new ServerBossEvent(UUID.randomUUID(),title,BossEvent.BossBarColor.BLUE,BossEvent.BossBarOverlay.PROGRESS);
-            bar.setProgress(0);bar.addPlayer(sp);CASTS.put(sp.getUUID(),new Cast(sp.level(),sp.position(),hand,this,tier.ticks,bar));
+            bar.setProgress(0);bar.addPlayer(sp);CASTS.put(sp.getUUID(),new Cast(sp.level(),sp.position(),hand,this,tier.ticks,bar,tier.castWhileMoving));
         }
         player.startUsingItem(hand);
         return InteractionResult.CONSUME;
@@ -74,7 +74,7 @@ public final class Hearthstone extends SimplePolymerItem {
     @Override public void onUseTick(Level level,LivingEntity entity,ItemStack stack,int remaining){
         if(!(entity instanceof ServerPlayer player))return;
         var cast=CASTS.get(player.getUUID());if(cast==null){player.stopUsingItem();return;}
-        if(!player.isAlive() || player.isPassenger() || player.level()!=cast.world() || player.position().distanceToSqr(cast.start())>0.01){
+        if(!player.isAlive() || player.isPassenger() || player.level()!=cast.world() || (!cast.castWhileMoving() && player.position().distanceToSqr(cast.start())>0.01)){
             clear(player);player.stopUsingItem();return;
         }
         cast.bar().setProgress(Math.clamp((cast.ticks()-remaining+1)/(float)cast.ticks(),0,1));
