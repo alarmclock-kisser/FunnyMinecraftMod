@@ -5,6 +5,7 @@ import de.funnymod.item.FunnyItems;
 import eu.pb4.polymer.blocks.api.*;
 import eu.pb4.polymer.core.api.item.PolymerBlockItem;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
 import net.minecraft.core.*;
@@ -48,6 +49,9 @@ public final class WorldTeleporter extends Block implements PolymerTexturedBlock
         );
         
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(tab -> tab.accept(item));
+
+        // Das Menü öffnet beim Betreten des Blocks, wie zuvor vorgesehen.
+        ServerTickEvents.END_SERVER_TICK.register(WorldTeleporterMenu::tick);
         
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> 
             WorldTeleporterMenu.removeMenu(handler.player.getUUID())
@@ -68,6 +72,13 @@ public final class WorldTeleporter extends Block implements PolymerTexturedBlock
             net.minecraft.server.level.ServerLevel world, BlockPos pos, boolean moving) {
         super.affectNeighborsAfterRemoval(state, world, pos, moving);
         if (!world.getBlockState(pos).is(this)) WorldTeleporterIndex.remove(world, pos);
+    }
+
+    static boolean standing(ServerPlayer player, BlockPos pos) {
+        return player.isAlive() && !player.isSpectator() && !player.isPassenger()
+                && player.blockPosition().below().equals(pos)
+                && Math.abs(player.getY() - pos.getY() - 1) < 0.075
+                && player.level().getBlockState(pos).is(BLOCK);
     }
     
     /**

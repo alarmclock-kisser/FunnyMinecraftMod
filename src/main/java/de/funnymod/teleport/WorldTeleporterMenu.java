@@ -25,6 +25,7 @@ public final class WorldTeleporterMenu {
     public static final String TITLE = "dialog.funnymod.world_teleporter";
     private static final String CMD = "funnyworld";
     private static final Map<UUID, Menu> ACTIVE = new HashMap<>();
+    private static final Set<UUID> SUPPRESS_UNTIL_LEAVE = new HashSet<>();
     private static int sequence;
 
     private static final class Menu {
@@ -100,13 +101,44 @@ public final class WorldTeleporterMenu {
         return m;
     }
 
+    static void tick(MinecraftServer server) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            UUID id = player.getUUID();
+            BlockPos under = player.blockPosition().below();
+            boolean standing = WorldTeleporter.standing(player, under);
+
+            Menu active = ACTIVE.get(id);
+            if (active != null && (!standing || !active.origin.equals(under))) {
+                ACTIVE.remove(id);
+                player.connection.send(net.minecraft.network.protocol.common.ClientboundClearDialogPacket.INSTANCE);
+                active = null;
+            }
+
+            if (!standing) {
+                SUPPRESS_UNTIL_LEAVE.remove(id);
+                continue;
+            }
+            if (active != null || SUPPRESS_UNTIL_LEAVE.contains(id)) continue;
+            openAutomatically(player, under);
+        }
+    }
+
     /**
      * Öffnet das World Teleporter Menü für einen Spieler.
      */
     public static void open(ServerPlayer p, BlockPos pos) {
+        SUPPRESS_UNTIL_LEAVE.remove(p.getUUID());
+        openAutomatically(p, pos);
+    }
+
+    private static void openAutomatically(ServerPlayer p, BlockPos pos) {
         var menu = new Menu(p, pos, p.level().getServer());
         ACTIVE.put(p.getUUID(), menu);
         render(p, menu);
+    }
+
+    private static void suppressUntilLeave(UUID playerId) {
+        SUPPRESS_UNTIL_LEAVE.add(playerId);
     }
     
     /**
@@ -114,6 +146,7 @@ public final class WorldTeleporterMenu {
      */
     public static void removeMenu(UUID playerId) {
         ACTIVE.remove(playerId);
+        SUPPRESS_UNTIL_LEAVE.remove(playerId);
     }
 
     /**
@@ -274,6 +307,7 @@ public final class WorldTeleporterMenu {
             
             p.connection.send(net.minecraft.network.protocol.common.ClientboundClearDialogPacket.INSTANCE);
             ACTIVE.remove(p.getUUID());
+            suppressUntilLeave(p.getUUID());
         } else {
             p.sendSystemMessage(Component.literal("Teleport fehlgeschlagen!").withStyle(ChatFormatting.RED));
         }
@@ -311,8 +345,8 @@ public final class WorldTeleporterMenu {
     private static ActionButton closeButton(Menu m, ServerPlayer p) {
         ClickEvent clickEvent = m.action(() -> {
             p.connection.send(net.minecraft.network.protocol.common.ClientboundClearDialogPacket.INSTANCE);
-            // Menü nur schließen; erneutes Öffnen erfolgt explizit per Rechtsklick.
             ACTIVE.remove(p.getUUID());
+            suppressUntilLeave(p.getUUID());
         });
         return new ActionButton(
             new CommonButtonData(Component.literal("Schließen"), 100),
