@@ -252,25 +252,33 @@ public final class WorldTeleporterMenu {
     private static void teleportToWorld(ServerPlayer p, Menu m, String worldName) {
         MinecraftServer server = p.level().getServer();
         
+        FunnyMod.LOGGER.info("[WorldTeleporter] {} will zu Welt '{}' teleportieren", p.getName().getString(), worldName);
+        
         // Finde das Ziel-Level über MultiWorld (prüft Extras + Server-Levels)
         Optional<ServerLevel> targetOpt = MultiWorld.findByName(server, worldName);
         
         if (targetOpt.isEmpty()) {
+            FunnyMod.LOGGER.warn("[WorldTeleporter] Welt '{}' nicht gefunden!", worldName);
             p.sendSystemMessage(Component.literal("Welt '" + worldName + "' nicht gefunden!").withStyle(ChatFormatting.RED));
             return;
         }
         
         ServerLevel targetLevel = targetOpt.get();
+        FunnyMod.LOGGER.info("[WorldTeleporter] Ziel-Level gefunden: Dimension {}", targetLevel.dimension());
         
         // Finde einen sicheren Landepunkt
         BlockPos landingPos = findSafeLanding(targetLevel);
         if (landingPos == null) {
+            FunnyMod.LOGGER.warn("[WorldTeleporter] Kein sicherer Landepunkt in '{}' gefunden!", worldName);
             p.sendSystemMessage(Component.literal("Kein sicherer Landepunkt in '" + worldName + "' gefunden!").withStyle(ChatFormatting.RED));
             return;
         }
+        
+        FunnyMod.LOGGER.info("[WorldTeleporter] Landepunkt gefunden: {} {} {}", landingPos.getX(), landingPos.getY(), landingPos.getZ());
 
         // Prüfe ob der Landepunkt sicher ist (wie beim PadMenu)
         if (!safeLanding(p, targetLevel, landingPos)) {
+            FunnyMod.LOGGER.warn("[WorldTeleporter] Landepunkt {} {} {} ist nicht sicher!", landingPos.getX(), landingPos.getY(), landingPos.getZ());
             p.sendSystemMessage(Component.literal("Über dem Zielpunkt ist kein sicherer Platz!").withStyle(ChatFormatting.RED));
             return;
         }
@@ -279,12 +287,21 @@ public final class WorldTeleporterMenu {
         // landingPos ist die Position des Blocks, feet ist die Position darüber
         BlockPos feet = landingPos.above();
         
-        if (p.teleportTo(targetLevel, 
+        FunnyMod.LOGGER.info("[WorldTeleporter] Teleportiere {} von {} {} {} nach {} {} {} (Dimension: {})", 
+            p.getName().getString(),
+            p.getBlockX(), p.getBlockY(), p.getBlockZ(),
+            feet.getX(), feet.getY(), feet.getZ(),
+            targetLevel.dimension());
+        
+        boolean success = p.teleportTo(targetLevel, 
                          landingPos.getX() + 0.5,  // X: Mitte des Blocks
                          feet.getY(),                // Y: Oberhalb des Blocks
                          landingPos.getZ() + 0.5,  // Z: Mitte des Blocks
-                         Set.of(), p.getYRot(), p.getXRot(), true)) {
-            
+                         Set.of(), p.getYRot(), p.getXRot(), true);
+        
+        FunnyMod.LOGGER.info("[WorldTeleporter] Teleport {} (success: {})", success ? "erfolgreich" : "fehlgeschlagen", success);
+        
+        if (success) {
             p.setDeltaMovement(Vec3.ZERO);  // Keine Bewegung
             p.fallDistance = 0;              // Fall-Distanz zurücksetzen
             

@@ -28,10 +28,14 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
 
 /**
  * MultiWorld: lädt zusätzliche Welten aus level1-name, level2-name, … der server.properties.
@@ -40,9 +44,9 @@ import java.util.concurrent.Executors;
  * Server-Root / saves-Ordner). level1-type/level1-seed werden toleriert, aber nicht
  * benötigt – jede Welt bringt ihr eigenes level.dat inkl. Generator mit.
  *
- * Zusaätzlich geladene Welten werden NICHT in die levels-Map des Servers geschrieben
- * (dort würde der Dimension-Key "overworld" kollidieren), sondern in der eigenen
- * Liste {@link #getExtraLevels()} verwaltet.
+ * Zusaätzlich geladene Welten werden in die levels-Map des Servers eingetragen,
+ * aber mit einem eindeutigen Dimension-Key (multiworld_<foldername>), damit es
+ * keine Kollision mit "overworld" gibt.
  *
  * Die Welt-Parser-Logik ({@link WorldEntryParser}) ist bewusst von Minecraft-getrennt,
  * damit sie ohne MC-Runtime unit-getestet werden kann.
@@ -214,6 +218,9 @@ public final class MultiWorld {
                     String folderName = Paths.get(entry.name()).getFileName().toString();
                     extraLevelNames.add(folderName);
                     LOG.info("MultiWorld: ✓ '{}' (als '{}') geladen.", entry.name(), folderName);
+                    
+                    // Welt in die levels-Map des Servers eintragen, damit sie getickt wird
+                    registerLevelInServer(server, lvl);
                 }
             } catch (Throwable t) {
                 LOG.error("MultiWorld: Welt '{}' konnte nicht geladen werden: {}", entry.name(), t.getMessage());
@@ -221,6 +228,23 @@ public final class MultiWorld {
             }
         }
         LOG.info("MultiWorld: {} zusätzliche Welt(en) aktiv.", extraLevels.size());
+    }
+    
+    /**
+     * Trägt eine Welt in die levels-Map des Servers ein, damit sie getickt wird.
+     * Das geht nur mit Reflection, weil das Feld private ist.
+     */
+    @SuppressWarnings("unchecked")
+    private static void registerLevelInServer(MinecraftServer server, ServerLevel level) {
+        try {
+            Field levelsField = MinecraftServer.class.getDeclaredField("levels");
+            levelsField.setAccessible(true);
+            Map<ResourceKey<Level>, ServerLevel> levels = (Map<ResourceKey<Level>, ServerLevel>) levelsField.get(server);
+            levels.put(level.dimension(), level);
+            LOG.debug("MultiWorld: Welt {} in levels-Map eingetragen.", level.dimension());
+        } catch (Exception e) {
+            LOG.warn("MultiWorld: Konnte Welt nicht in levels-Map eintragen: {}", e.getMessage());
+        }
     }
 
     /** Lädt eine einzelne Welt. */

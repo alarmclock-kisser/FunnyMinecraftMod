@@ -150,8 +150,15 @@ public final class PadMenu {
         return true;
     }
     static boolean travel(ServerPlayer p,ServerLevel world,BlockPos pos){
+        de.funnymod.FunnyMod.LOGGER.info("[PadMenu] {} teleportiere zu {} {} {} in Welt {}", 
+            p.getName().getString(), pos.getX(), pos.getY(), pos.getZ(), world.dimension().identifier());
         var feet=pos.above();
-        if(p.teleportTo(world,pos.getX()+0.5,feet.getY(),pos.getZ()+0.5,Set.of(),p.getYRot(),p.getXRot(),true)){
+        boolean success = p.teleportTo(world,pos.getX()+0.5,feet.getY(),pos.getZ()+0.5,Set.of(),p.getYRot(),p.getXRot(),true);
+        de.funnymod.FunnyMod.LOGGER.info("[PadMenu] Teleport {}: {} -> {} {} {}", 
+            success ? "erfolgreich" : "fehlgeschlagen", 
+            p.getBlockX(), p.getBlockY(), p.getBlockZ(),
+            pos.getX(), pos.getY(), pos.getZ());
+        if(success){
             p.setDeltaMovement(Vec3.ZERO);p.fallDistance=0;ACTIVE.put(p.getUUID(),new Menu(world,pos));
             return true;
         }
