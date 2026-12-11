@@ -93,6 +93,20 @@ public final class WorldTeleporterMenu {
         ACTIVE.put(p.getUUID(), menu);
         render(p, menu);
     }
+    
+    /**
+     * Prüft ob ein Spieler bereits ein aktives Menü hat.
+     */
+    public static boolean hasActiveMenu(ServerPlayer p) {
+        return ACTIVE.containsKey(p.getUUID());
+    }
+    
+    /**
+     * Entfernt das Menü eines Spielers.
+     */
+    public static void removeMenu(UUID playerId) {
+        ACTIVE.remove(playerId);
+    }
 
     /**
      * Rendert das Menü mit allen verfügbaren Welten.

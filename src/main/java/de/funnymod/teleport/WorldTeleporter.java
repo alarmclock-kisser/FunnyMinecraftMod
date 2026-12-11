@@ -5,10 +5,14 @@ import de.funnymod.item.FunnyItems;
 import eu.pb4.polymer.blocks.api.*;
 import eu.pb4.polymer.core.api.item.PolymerBlockItem;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.*;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
@@ -27,15 +31,47 @@ public final class WorldTeleporter extends Block implements PolymerTexturedBlock
     }
     public static void initialize() {
         Registry.register(BuiltInRegistries.BLOCK, FunnyMod.id("world_teleporter"), BLOCK);
-        var item = FunnyItems.register("world_teleporter", p -> new PolymerBlockItem(BLOCK,p,Items.STONE,true),new Item.Properties().useBlockDescriptionPrefix());
+        
+        // Item erstellen - das Model wird automatisch über die JSON-Datei gefunden
+        var item = FunnyItems.register("world_teleporter", 
+            p -> new PolymerBlockItem(BLOCK, p, Items.STONE, true), 
+            new Item.Properties().useBlockDescriptionPrefix()
+        );
+        
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(tab -> tab.accept(item));
+        
+        // Tick-Handler für automatische Menüöffnung wenn Spieler drauf steht
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            for (var player : server.getPlayerList().getPlayers()) {
+                var under = player.blockPosition().below();
+                if (standing(player, under) && !WorldTeleporterMenu.hasActiveMenu(player)) {
+                    WorldTeleporterMenu.open(player, under);
+                }
+            }
+        });
+        
+        // Cleanup wenn Spieler disconnectet
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> 
+            WorldTeleporterMenu.removeMenu(handler.player.getUUID())
+        );
+        
         WorldTeleporterMenu.initialize();
     }
     @Override public BlockState getPolymerBlockState(BlockState state, PacketContext context) { return model; }
+    
+    /**
+     * Prüft ob ein Spieler auf dem World Teleporter steht (ähnlich wie beim Teleporter Pad).
+     */
+    static boolean standing(ServerPlayer p, BlockPos pos) {
+        return p.isAlive() && !p.isSpectator() && !p.isPassenger()
+                && p.blockPosition().below().equals(pos) 
+                && Math.abs(p.getY() - pos.getY() - 1) < 0.075 
+                && p.level().getBlockState(pos).is(BLOCK);
+    }
+    
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
-            WorldTeleporterMenu.open(sp,pos);
-        }
+        // Menü wird jetzt automatisch über den Tick-Handler geöffnet
+        // Diese Methode wird nicht mehr benötigt für die Menüöffnung
         return InteractionResult.SUCCESS;
     }
 }
