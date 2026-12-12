@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -127,7 +128,7 @@ public final class BigTreeGrowth {
                     if (!safeAir(world, p)) continue;
                     Block leaves = species.flowering() && random.nextInt(4) == 0
                             ? Blocks.FLOWERING_AZALEA_LEAVES : species.leaves();
-                    world.setBlock(p, leaves.defaultBlockState(), 3);
+                    world.setBlock(p, persistentLeaves(leaves), 3);
                 }
         }
         if (sapling instanceof GoldenSaplingBlock) addGoldenBranches(world, root, width, height, species, random);
@@ -168,8 +169,15 @@ public final class BigTreeGrowth {
         for (int dy = -1; dy <= 1; dy++) for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
             if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 3 || dx * dx + dz * dz > 4) continue;
             BlockPos pos = tip.offset(dx, dy, dz);
-            if (safeAir(world, pos)) world.setBlock(pos, species.leaves().defaultBlockState(), 3);
+            if (safeAir(world, pos)) world.setBlock(pos, persistentLeaves(species.leaves()), 3);
         }
+    }
+
+    private static BlockState persistentLeaves(Block leaves) {
+        BlockState state = leaves.defaultBlockState();
+        return state.hasProperty(LeavesBlock.PERSISTENT)
+                ? state.setValue(LeavesBlock.PERSISTENT, true)
+                : state;
     }
 
     private static boolean safeAir(ServerLevel world, BlockPos pos) {
