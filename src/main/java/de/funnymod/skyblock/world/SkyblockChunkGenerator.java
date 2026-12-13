@@ -3,6 +3,7 @@ package de.funnymod.skyblock.world;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import de.funnymod.item.FunnyItems;
+import de.funnymod.logging.FunnyModLogger;
 import de.funnymod.mixin.ChunkGeneratorAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -213,10 +214,15 @@ public class SkyblockChunkGenerator extends ChunkGenerator {
     public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structureSetLookup,
                                                     RandomState randomState,
                                                     long seed) {
+        FunnyModLogger.logWorldGen("SKYBLOCK", "=== ChunkGenerator createState() gestartet ===");
+        FunnyModLogger.logWorldGen("SKYBLOCK", "Seed: " + seed);
+        
         this.layoutSeed = seed;
         this.forcedIslands.clear();
         this.islandCache.clear();
         initializeBiomePool();
+        
+        FunnyModLogger.logWorldGen("SKYBLOCK", "Biome-Pool initialisiert: " + biomePool.size() + " Biome");
 
         // Die Vanilla-Spawn-Suche fragt den Biom-Sampler nach einer Position.
         // Genau dort legen wir eine sichere Spawn-Insel an.
@@ -234,11 +240,17 @@ public class SkyblockChunkGenerator extends ChunkGenerator {
                 seed ^ 0x51A7E5L, true, false, false, spawnChoice.holder(), spawnChoice.path()
         );
         LOGGER.info("SkyBlock: Spawn-Insel bei {},{} (Seed {})", centerX, centerZ, seed);
+        FunnyModLogger.logWorldGen("SKYBLOCK", 
+            String.format("Spawn-Insel erstellt bei (%d, %d) mit Biom: %s", 
+                centerX, centerZ, spawnChoice.path()));
 
         List<Holder<StructureSet>> allowedSets = structureSetLookup.listElements()
                 .map(holder -> (Holder<StructureSet>) holder)
                 .filter(this::isAllowedStructureSet)
                 .toList();
+        
+        FunnyModLogger.logWorldGen("SKYBLOCK", 
+            allowedSets.size() + " erlaubte Struktur-Sets gefunden");
 
         // Vanilla-Strukturstatus. createForFlat verhindert, dass der normale
         // Struktur-Raster-Code die Inseln mit Luft-Strukturen flutet.
@@ -248,9 +260,15 @@ public class SkyblockChunkGenerator extends ChunkGenerator {
 
         buildStructureIslands(state, centerX, centerZ);
         this.islandCache.clear();
+        
+        int forcedCount = forcedIslands.values().stream().mapToInt(List::size).sum();
+        FunnyModLogger.logWorldGen("SKYBLOCK", 
+            forcedCount + " Struktur-Inseln reserviert");
 
         LOGGER.info("SkyBlock: {} Biome verfügbar, {} Struktur-Inseln reserviert",
-                biomePool.size(), forcedIslands.values().stream().mapToInt(List::size).sum());
+                biomePool.size(), forcedCount);
+        
+        FunnyModLogger.logWorldGen("SKYBLOCK", "=== ChunkGenerator createState() abgeschlossen ===");
         return state;
     }
 
@@ -271,6 +289,10 @@ public class SkyblockChunkGenerator extends ChunkGenerator {
                                                         StructureManager structureManager,
                                                         ChunkAccess chunk) {
         ChunkPos chunkPos = chunk.getPos();
+        FunnyModLogger.logChunkLoad("SKYBLOCK", chunkPos.x(), chunkPos.z(), "fillFromNoise() gestartet");
+        
+        long startTime = System.currentTimeMillis();
+        
         int minX = chunkPos.getMinBlockX();
         int maxX = chunkPos.getMaxBlockX();
         int minZ = chunkPos.getMinBlockZ();
@@ -280,20 +302,28 @@ public class SkyblockChunkGenerator extends ChunkGenerator {
         int maxRegionX = regionCoordinate(maxX + MAX_ISLAND_RADIUS);
         int minRegionZ = regionCoordinate(minZ - MAX_ISLAND_RADIUS);
         int maxRegionZ = regionCoordinate(maxZ + MAX_ISLAND_RADIUS);
+        
+        int islandsGenerated = 0;
 
         for (int regionX = minRegionX; regionX <= maxRegionX; regionX++) {
             for (int regionZ = minRegionZ; regionZ <= maxRegionZ; regionZ++) {
                 for (Island island : islandsForRegion(regionX, regionZ)) {
                     generateIsland(chunk, island, randomState);
+                    islandsGenerated++;
                 }
             }
         }
+        
+        FunnyModLogger.logChunkLoad("SKYBLOCK", chunkPos.x(), chunkPos.z(), 
+            islandsGenerated + " Inseln generiert");
 
         // Spawn-Insel zuletzt, damit sie bei einer seltenen Überschneidung gewinnt.
         Island spawn = this.spawnIsland;
         if (spawn != null) {
             generateIsland(chunk, spawn, randomState);
             generateSpawnTree(chunk, spawn);
+            FunnyModLogger.logChunkLoad("SKYBLOCK", chunkPos.x(), chunkPos.z(), 
+                "Spawn-Insel und Baum generiert");
         }
 
         // Ohne diese Höhenkarten würden Bäume, Blumen usw. im Nichts landen.
@@ -301,6 +331,13 @@ public class SkyblockChunkGenerator extends ChunkGenerator {
                 Heightmap.Types.WORLD_SURFACE_WG,
                 Heightmap.Types.OCEAN_FLOOR_WG
         ));
+        
+        FunnyModLogger.logChunkLoad("SKYBLOCK", chunkPos.x(), chunkPos.z(), 
+            "Heightmaps initialisiert");
+
+        long duration = System.currentTimeMillis() - startTime;
+        FunnyModLogger.logChunkLoad("SKYBLOCK", chunkPos.x(), chunkPos.z(), 
+            String.format("fillFromNoise() abgeschlossen in %dms", duration));
 
         return CompletableFuture.completedFuture(chunk);
     }

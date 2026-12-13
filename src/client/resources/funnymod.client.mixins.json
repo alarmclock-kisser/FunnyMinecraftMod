@@ -3,12 +3,20 @@
 	"package": "de.funnymod.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"CompactVerticalClientSectionReadMixin",
+		"CompactVerticalClientSectionsMixin",
+		"CompactVerticalClientLightMixin",
+		"CompactVerticalViewAreaMixin",
+		"CompactVerticalOctreeMixin",
+		"PolymerPipeHitboxMixin",
 		"ExampleClientMixin",
 		"BlockBreakingOverlayMixin",
 		"LanServerPingerMixin",
 		"TeleportMapScrollMixin",
 		"MachineScreenMixin",
-		"SkylandsPresetEditorMixin"
+		"SkylandsPresetEditorMixin",
+		"AbyssPresetEditorMixin",
+		"AbyssFogMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

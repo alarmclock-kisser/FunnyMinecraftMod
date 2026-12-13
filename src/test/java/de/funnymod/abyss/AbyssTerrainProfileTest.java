@@ -1,0 +1,128 @@
+package de.funnymod.abyss;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AbyssTerrainProfileTest {
+    @Test
+    void craterSlopeConnectsTheLipToNaturalTerrainWithoutARaisedRing() {
+        double lip = 34.0;
+        double natural = 118.0;
+        double width = 300.0;
+
+        assertEquals(lip, AbyssTerrainProfile.craterSurfaceY(natural, lip, 0.0, width), 1.0e-9);
+        assertEquals((lip + natural) / 2.0,
+                AbyssTerrainProfile.craterSurfaceY(natural, lip, width / 2.0, width), 1.0e-9);
+        assertEquals(natural,
+                AbyssTerrainProfile.craterSurfaceY(natural, lip, width, width), 1.0e-9);
+        assertEquals(natural,
+                AbyssTerrainProfile.craterSurfaceY(natural, lip, width * 2.0, width), 1.0e-9);
+    }
+
+    @Test
+    void craterSlopeIsMonotonicAndStaysBetweenLipAndLocalTerrain() {
+        double lip = 24.0;
+        double natural = 150.0;
+        double previous = lip;
+
+        for (int distance = 0; distance <= 512; distance++) {
+            double height = AbyssTerrainProfile.craterSurfaceY(natural, lip, distance, 512.0);
+            assertTrue(height >= previous, "crater ramp must not form a raised annular ridge");
+            assertTrue(height <= natural, "crater ramp must not overshoot the surrounding terrain");
+            previous = height;
+        }
+    }
+
+    @Test
+    void firstLayerWallTapersIntoTheCraterShoulderInsteadOfAConstantRadiusPipe() {
+        double rimWidth = AbyssTerrainProfile.craterBlendWidth(500);
+        double atTop = AbyssTerrainProfile.taperedCraterShoulder(500, 0.0);
+        double atMiddle = AbyssTerrainProfile.taperedCraterShoulder(500, 0.5);
+        double atBottom = AbyssTerrainProfile.taperedCraterShoulder(500, 1.0);
+
+        assertEquals(rimWidth, atTop, 1.0e-9);
+        assertEquals(rimWidth / 2.0, atMiddle, 1.0e-9);
+        assertEquals(0.0, atBottom, 1.0e-9);
+        assertTrue(atTop > atMiddle && atMiddle > atBottom);
+    }
+
+    @Test
+    void mountainReliefVariesWithoutHittingTheDimensionCeilingAtDefaultNoise() {
+        double lowland = AbyssTerrainProfile.mountainHeight(15, 500, 0.85, -0.6, -0.5, 0.1);
+        double peak = AbyssTerrainProfile.mountainHeight(15, 500, 0.85, 0.6, 0.5, 0.8);
+        double largeRadiusPeak = AbyssTerrainProfile.mountainHeight(15, 2_000, 0.85, 1.0, 1.0, 1.0);
+
+        assertTrue(peak - lowland >= 60.0, "surface noise should produce visible hills and peaks");
+        assertTrue(largeRadiusPeak < 223.0,
+                "the default noise level must not clamp large-radius terrain into a flat ceiling");
+    }
+
+    @Test
+    void shaftOpeningWidensContinuouslyAndStaysWithinItsConfiguredVariationBudget() {
+        int baseRadius = 500;
+        int maxDepth = 20_000;
+        double deviation = AbyssTerrainProfile.openingDeviation(baseRadius, 0.3, 6_000, 48);
+
+        assertTrue(deviation > 0.0);
+        assertTrue(deviation <= baseRadius * 0.11);
+        assertTrue(AbyssTerrainProfile.deformedOpeningRadius(baseRadius, -2.0, deviation)
+                >= baseRadius - deviation);
+        assertTrue(AbyssTerrainProfile.deformedOpeningRadius(baseRadius, 2.0, deviation)
+                <= baseRadius + deviation);
+        assertEquals(baseRadius, AbyssTerrainProfile.openingBaseRadius(
+                baseRadius, 0, maxDepth, 6_000, 48), 1.0e-9);
+        assertEquals(baseRadius * 1.25,
+                AbyssTerrainProfile.openingBaseRadius(baseRadius, maxDepth, maxDepth, 6_000, 48), 1.0e-9);
+
+        double previous = AbyssTerrainProfile.openingBaseRadius(baseRadius, 0, maxDepth, 6_000, 48);
+        for (int depth = 1; depth <= maxDepth; depth++) {
+            double current = AbyssTerrainProfile.openingBaseRadius(baseRadius, depth, maxDepth, 6_000, 48);
+            assertTrue(current >= previous, "shaft radius must not jump backwards between layers");
+            assertTrue(current - previous < 1.0, "default shaft widening must be gradual");
+            previous = current;
+        }
+    }
+
+    @Test
+    void tightIslandSettingsReduceCraterDeformationInsteadOfPushingTheMouthThroughTheCoast() {
+        assertEquals(0.0, AbyssTerrainProfile.openingDeviation(500, 0.3, 676, 48), 1.0e-9);
+        assertEquals(55.0, AbyssTerrainProfile.openingDeviation(500, 0.3, 6_000, 48), 1.0e-9);
+        assertEquals(2_096.0, AbyssTerrainProfile.openingBaseRadius(2_000, 20_000, 20_000,
+                2_384, 256), 1.0e-9);
+        double deepestBase = AbyssTerrainProfile.openingBaseRadius(500, 20_000, 20_000, 676, 48);
+        double deviation = AbyssTerrainProfile.openingDeviation(500, 1.0, 676, 48);
+        assertTrue(deepestBase + deviation + 48 + 32 <= 676.0);
+    }
+
+    @Test
+    void abyssFogShortensSightWithoutExceedingThePlayerRenderDistance() {
+        var surface = AbyssFogProfile.range(12, 64.0);
+        var upperLayers = AbyssFogProfile.range(24, -500.0);
+        var deepShaft = AbyssFogProfile.range(24, -5_000.0);
+
+        assertEquals(192.0f, surface.end(), 1.0e-6f);
+        assertEquals(192.0f, upperLayers.end(), 1.0e-6f);
+        assertEquals(128.0f, deepShaft.end(), 1.0e-6f);
+        assertTrue(surface.start() < surface.end());
+        assertTrue(deepShaft.start() < deepShaft.end());
+        assertEquals(48.0f, AbyssFogProfile.range(3, -5_000.0).end(), 1.0e-6f);
+    }
+
+    @Test
+    void shaftAndWallEnvelopeFitsTheMinimumConfiguredIslandForEverySupportedScale() {
+        for (int baseRadius : new int[]{100, 500, 2_000}) {
+            for (int wallThickness : new int[]{8, 48, 256}) {
+                int islandRadius = baseRadius + wallThickness + 128;
+                double deepestBase = AbyssTerrainProfile.openingBaseRadius(
+                        baseRadius, 20_000, 20_000, islandRadius, wallThickness);
+                double deviation = AbyssTerrainProfile.openingDeviation(
+                        baseRadius, 1.0, islandRadius, wallThickness);
+
+                assertTrue(deepestBase + deviation + wallThickness + 32 <= islandRadius,
+                        "shaft wall must stay inside the configured island envelope");
+            }
+        }
+    }
+}

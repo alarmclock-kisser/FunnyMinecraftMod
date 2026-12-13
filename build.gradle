@@ -136,6 +136,33 @@ tasks.register('copyModJarToServer', Copy) {
 }
 tasks.named('jar') { finalizedBy 'copyModJarToServer' }
 
+// Best effort: deploy the mod JAR to the local client mods folder, if it exists.
+// A missing/unwritable %APPDATA% must never fail the build.
+def sourceJarFile = layout.buildDirectory.file("libs/${modJarName}").get().asFile
+tasks.register('deployModJarToAppdata') {
+	dependsOn 'copyModJarToServer'
+	doLast {
+		def appdata = System.getenv('APPDATA')
+		if (appdata == null || appdata.trim().isEmpty()) {
+			logger.info('Deploy to %APPDATA% skipped: APPDATA is not set.')
+			return
+		}
+		def clientModsDir = new File(appdata, '.minecraft/mods')
+		if (!clientModsDir.exists()) {
+			logger.info("Deploy to %APPDATA% skipped: folder does not exist: ${clientModsDir}")
+			return
+		}
+		try {
+			def target = new File(clientModsDir, modJarName)
+			target.withOutputStream { os -> sourceJarFile.withInputStream { is -> os << is } }
+			logger.lifecycle("Deployed ${modJarName} to ${clientModsDir}")
+		} catch (Exception e) {
+			logger.warn("Deploy to %APPDATA% failed (build continues): ${e.message}")
+		}
+	}
+}
+tasks.named('build') { finalizedBy 'deployModJarToAppdata' }
+
 java {
 	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
 	// if it is present.

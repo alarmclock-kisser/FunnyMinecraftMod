@@ -27,12 +27,17 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 public final class ItemPipeBlock extends BaseEntityBlock implements PolymerTexturedBlock {
     public static final IntegerProperty LINKS=IntegerProperty.create("links",0,63);
     private static final MapCodec<ItemPipeBlock> CODEC=simpleCodec(p->new ItemPipeBlock(p,false));
     private static final MapCodec<ItemPipeBlock> SELECTIVE_CODEC=simpleCodec(p->new ItemPipeBlock(p,true));
     private static final VoxelShape[] SHAPES=makeShapes();
+    private static final Map<BlockState,VoxelShape> POLYMER_HITBOXES=
+            Collections.synchronizedMap(new IdentityHashMap<>());
     static BlockEntityType<ItemPipeEntity> ENTITY;
     private final boolean selective;
     private final BlockState[] clientModels=new BlockState[64];
@@ -56,6 +61,7 @@ public final class ItemPipeBlock extends BaseEntityBlock implements PolymerTextu
             if(carrier==null)carrier=PolymerBlockResourceUtils.requestBlock(BlockModelType.HEAD,model);
             if(carrier==null)carrier=PolymerBlockResourceUtils.requestBlock(BlockModelType.BIOME_COLORED_LEAVES,model);
             clientModels[i]=java.util.Objects.requireNonNull(carrier,"No pipe model slot "+i);
+            POLYMER_HITBOXES.put(clientModels[i],SHAPES[i]);
         }
     }
     /** Vanilla cannot represent arbitrary six-arm hitboxes; choose narrow carriers. */
@@ -81,12 +87,18 @@ public final class ItemPipeBlock extends BaseEntityBlock implements PolymerTextu
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(tab->{tab.accept(item);tab.accept(filterItem);});
     }
     public boolean isSelective(){return selective;}
+    /** Client-side outline/collision replacement for Polymer's narrower carrier blocks. */
+    public static VoxelShape polymerHitbox(BlockState carrier){return POLYMER_HITBOXES.get(carrier);}
     @Override public MapCodec<ItemPipeBlock> codec(){return selective?SELECTIVE_CODEC:CODEC;}
     private static VoxelShape[] makeShapes(){
-        var core=Block.box(5,5,5,11,11,11);
-        VoxelShape[] arms={Block.box(5,0,5,11,5,11),Block.box(5,11,5,11,16,11),
-                Block.box(5,5,0,11,11,5),Block.box(5,5,11,11,11,16),
-                Block.box(0,5,5,5,11,11),Block.box(11,5,5,16,11,11)};
+        // The generated pipe texture/model uses a 6/16-wide center tube
+        // (coordinates 5..11). Give selection and collision one pixel of margin
+        // on every side so the outline never cuts inside the visible tube.
+        final int min=4,max=12;
+        var core=Block.box(min,min,min,max,max,max);
+        VoxelShape[] arms={Block.box(min,0,min,max,min,max),Block.box(min,max,min,max,16,max),
+                Block.box(min,min,0,max,max,min),Block.box(min,min,max,max,max,16),
+                Block.box(0,min,min,min,max,max),Block.box(max,min,min,16,max,max)};
         var result=new VoxelShape[64];
         for(int mask=0;mask<64;mask++){
             VoxelShape shape=core;
@@ -95,8 +107,9 @@ public final class ItemPipeBlock extends BaseEntityBlock implements PolymerTextu
         }
         return result;
     }
-    @Override protected VoxelShape getShape(BlockState state,BlockGetter world,BlockPos pos,CollisionContext context){return SHAPES[state.getValue(LINKS)];}
-    @Override protected VoxelShape getCollisionShape(BlockState state,BlockGetter world,BlockPos pos,CollisionContext context){return SHAPES[state.getValue(LINKS)];}
+    static VoxelShape shapeForLinks(int mask){return SHAPES[mask&63];}
+    @Override protected VoxelShape getShape(BlockState state,BlockGetter world,BlockPos pos,CollisionContext context){return shapeForLinks(state.getValue(LINKS));}
+    @Override protected VoxelShape getCollisionShape(BlockState state,BlockGetter world,BlockPos pos,CollisionContext context){return shapeForLinks(state.getValue(LINKS));}
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder){builder.add(LINKS);}
     @Override public BlockState getPolymerBlockState(BlockState state,PacketContext ctx){return clientModels[state.getValue(LINKS)];}
     @Override public BlockState getStateForPlacement(BlockPlaceContext ctx){return defaultBlockState().setValue(LINKS,links(ctx.getLevel(),ctx.getClickedPos(),null,null));}

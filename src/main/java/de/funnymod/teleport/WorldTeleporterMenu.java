@@ -166,7 +166,7 @@ public final class WorldTeleporterMenu {
                 Optional.empty(),
                 true,
                 false,
-                DialogAction.NONE,
+                DialogAction.CLOSE,
                 List.of(new PlainMessage(Component.literal("Keine weiteren Welten gefunden.\n\nKonfiguriere Welten in der Datei:\nconfig/funnymod-worlds.properties"), 300)),
                 List.of()
             );
@@ -197,7 +197,7 @@ public final class WorldTeleporterMenu {
             Optional.empty(),
             true,
             false,
-            DialogAction.NONE,
+            DialogAction.CLOSE,
             List.of(new PlainMessage(Component.literal("Wähle eine Welt zum Reisen:"), 300)),
             List.of()
         );

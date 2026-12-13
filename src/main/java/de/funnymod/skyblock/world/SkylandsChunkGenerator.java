@@ -3,6 +3,7 @@ package de.funnymod.skyblock.world;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import de.funnymod.item.FunnyItems;
+import de.funnymod.logging.FunnyModLogger;
 import de.funnymod.mixin.ChunkGeneratorAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -121,28 +122,20 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
     );
 
     /**
-     * Feste Biom-Reihenfolge für „Force different Biome". Die Liste ist als
-     * natürlicher Klimaübergang geordnet (gemäßigt -> kalt -> warm -> exotisch),
-     * damit benachbarte Inseln/bereiche stets „das nächste" Biom bekommen und
-     * weiche Verläufe entstehen.
+     * Contrasting surface palettes are interleaved so nearby anchors do not
+     * all become grassy variants simply because their hashes are close.
      */
     private static final List<String> FORCED_BIOME_ORDER = List.of(
-            "plains", "sunflower_plains", "meadow", "flower_forest",
-            "forest", "birch_forest", "old_growth_birch_forest", "dark_forest",
-            "taiga", "old_growth_pine_taiga", "old_growth_spruce_taiga",
-            "snowy_taiga", "grove", "snowy_slopes",
-            "windswept_hills", "windswept_forest", "jagged_peaks", "frozen_peaks",
-            "stony_peaks", "windswept_gravelly_hills", "stony_shore", "beach",
-            "ice_spikes", "snowy_plains", "snowy_beach",
-            "savanna", "savanna_plateau", "windswept_savanna",
-            "desert", "badlands", "eroded_badlands", "wooded_badlands",
-            "jungle", "sparse_jungle", "bamboo_jungle", "mangrove_swamp", "swamp",
-            "cherry_grove", "pale_garden", "mushroom_fields"
+            "desert", "snowy_plains", "jungle", "badlands", "mushroom_fields",
+            "savanna", "snowy_taiga", "dark_forest", "ice_spikes", "mangrove_swamp",
+            "cherry_grove", "eroded_badlands", "taiga", "swamp", "bamboo_jungle",
+            "frozen_peaks", "sunflower_plains", "pale_garden", "windswept_savanna",
+            "old_growth_pine_taiga", "meadow", "snowy_slopes", "sparse_jungle",
+            "old_growth_birch_forest", "stony_peaks", "flower_forest", "wooded_badlands",
+            "windswept_gravelly_hills", "grove", "plains", "birch_forest",
+            "old_growth_spruce_taiga", "windswept_hills", "beach", "snowy_beach",
+            "stony_shore", "windswept_forest", "jagged_peaks", "savanna_plateau", "forest"
     );
-    /** Radius einer Biom-Ring-Stufe ab dem Spawn (Blöcke). */
-    private static final double BIOME_BAND = 512.0;
-    /** Anzahl der Sektoren pro Ring; jeder Sektor bekommt das nächste Biom. */
-    private static final int BIOME_SECTORS = 8;
 
     private static final Map<String, Integer> FORCED_STRUCTURE_COUNTS = Map.ofEntries(
             Map.entry("villages", 3),
@@ -224,9 +217,14 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
     public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structureSetLookup,
                                                     RandomState randomState,
                                                     long seed) {
+        FunnyModLogger.logWorldGen("SKYLANDS", "=== ChunkGenerator createState() gestartet ===");
+        FunnyModLogger.logWorldGen("SKYLANDS", "Seed: " + seed);
+        
         this.layoutSeed = seed;
         this.noises = createNoises(seed);
         initializeBiomePool();
+        
+        FunnyModLogger.logWorldGen("SKYLANDS", "Biome-Pool initialisiert: " + biomePool.size() + " Landbiome");
 
         BlockPos candidate = randomState.sampler().findSpawnPosition();
         int spawnX = candidate.getX();
@@ -240,6 +238,10 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
                 spawnX, spawnZ, 40.0, 18.0, spawnTop, 72,
                 false, "spawn", spawn.holder(), spawn.path()
         );
+        
+        FunnyModLogger.logWorldGen("SKYLANDS", 
+            String.format("Spawn-Plateau erstellt bei (%d, %d) mit Oberkante Y=%d, Biom: %s",
+                spawnX, spawnZ, spawnTop, spawn.path()));
 
         List<Platform> built = new ArrayList<>();
         built.add(this.spawnPlatform);
@@ -248,6 +250,9 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
                 .map(holder -> (Holder<StructureSet>) holder)
                 .filter(this::isAllowedStructureSet)
                 .toList();
+        
+        FunnyModLogger.logWorldGen("SKYLANDS", 
+            allowedSets.size() + " erlaubte Struktur-Sets gefunden");
 
         ChunkGeneratorStructureState state = ChunkGeneratorStructureState.createForFlat(
                 randomState, seed, skyBiomeSource, allowedSets.stream()
@@ -256,11 +261,18 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
         buildStructurePlatforms(state, spawnX, spawnZ, built);
 
         this.platforms = List.copyOf(built);
+        
+        int structureCount = built.size() - 1;
+        FunnyModLogger.logWorldGen("SKYLANDS", 
+            structureCount + " Struktur-Plateaus reserviert");
 
         LOGGER.info("Skylands: Spawn-Plateau bei {},{} (Oberkante {}, Seed {})",
                 spawnX, spawnZ, spawnTop, seed);
-        LOGGER.info("Skylands: {} Landbiome verfügbar, {} Struktur-Plateaus reserviert",
-                biomePool.size(), Math.max(0, built.size() - 1));
+        LOGGER.info("Skylands: {} Landbiome verfügbar, Force Different Biomes={}, Biome-Größe={} Chunks, {} Struktur-Plateaus reserviert",
+                biomePool.size(), settings.forceDifferentBiome(), settings.biomeSizeChunks(),
+                structureCount);
+        
+        FunnyModLogger.logWorldGen("SKYLANDS", "=== ChunkGenerator createState() abgeschlossen ===");
         return state;
     }
 
@@ -279,31 +291,49 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
                                                         StructureManager structureManager,
                                                         ChunkAccess chunk) {
         ChunkPos chunkPos = chunk.getPos();
+        FunnyModLogger.logChunkLoad("SKYLANDS", chunkPos.x(), chunkPos.z(), "fillFromNoise() gestartet");
+        
+        long startTime = System.currentTimeMillis();
+        
         int minX = chunkPos.getMinBlockX();
         int maxX = chunkPos.getMaxBlockX();
         int minZ = chunkPos.getMinBlockZ();
         int maxZ = chunkPos.getMaxBlockZ();
+        int[] columnTops=new int[256];
+        java.util.Arrays.fill(columnTops,MIN_Y-1);
+        
+        int columnsGenerated = 0;
 
         for (int x = minX; x <= maxX; x++) {
             for (int z = minZ; z <= maxZ; z++) {
                 String chunkBiome = pathOf(chunk.getNoiseBiome(x >> 2, 24, z >> 2));
-                fillColumn(chunk, x, z, chunkBiome);
+                columnTops[(x-minX)*16+(z-minZ)]=fillColumn(chunk,x,z,chunkBiome);
+                columnsGenerated++;
             }
         }
+        
+        FunnyModLogger.logChunkLoad("SKYLANDS", chunkPos.x(), chunkPos.z(), 
+            columnsGenerated + " Spalten gefüllt");
 
         generateSpawnTree(chunk);
+        FunnyModLogger.logChunkLoad("SKYLANDS", chunkPos.x(), chunkPos.z(), 
+            "Spawn-Baum generiert");
+            
+        primeHeightmapsFromColumnTops(chunk,columnTops);
+        FunnyModLogger.logChunkLoad("SKYLANDS", chunkPos.x(), chunkPos.z(), 
+            "Heightmaps initialisiert");
 
-        Heightmap.primeHeightmaps(chunk, Set.of(
-                Heightmap.Types.WORLD_SURFACE_WG,
-                Heightmap.Types.OCEAN_FLOOR_WG
-        ));
+        long duration = System.currentTimeMillis() - startTime;
+        FunnyModLogger.logChunkLoad("SKYLANDS", chunkPos.x(), chunkPos.z(), 
+            String.format("fillFromNoise() abgeschlossen in %dms", duration));
+            
         return CompletableFuture.completedFuture(chunk);
     }
 
-    private void fillColumn(ChunkAccess chunk, int x, int z, String chunkBiome) {
+    private int fillColumn(ChunkAccess chunk, int x, int z, String chunkBiome) {
         ColumnInfo column = columnAt(x, z);
         if (column == null) {
-            return;
+            return MIN_Y-1;
         }
 
         String biomePath = column.platform() != null
@@ -312,6 +342,47 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         fillColumnInto(column, x, z, biomePath,
                 (bx, by, bz, state) -> chunk.setBlockState(pos.set(bx, by, bz), state, 3));
+        return column.top();
+    }
+
+    /** Avoid a 1,024-block downward scan for every empty column in every chunk. */
+    private void primeHeightmapsFromColumnTops(ChunkAccess chunk,int[] columnTops){
+        var surface=chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.WORLD_SURFACE_WG);
+        var oceanFloor=chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.OCEAN_FLOOR_WG);
+        int minX=chunk.getPos().getMinBlockX();
+        int minZ=chunk.getPos().getMinBlockZ();
+        int minY=chunk.getMinY();
+        int maxY=chunk.getMaxY();
+        var spawn=spawnPlatform;
+        int treeMinX=spawn==null?Integer.MAX_VALUE:spawn.centerX()-6;
+        int treeMaxX=spawn==null?Integer.MIN_VALUE:spawn.centerX()-2;
+        int treeMinZ=spawn==null?Integer.MAX_VALUE:spawn.centerZ()-6;
+        int treeMaxZ=spawn==null?Integer.MIN_VALUE:spawn.centerZ()-2;
+        var pos=new BlockPos.MutableBlockPos();
+
+        for(int localX=0;localX<16;localX++)for(int localZ=0;localZ<16;localZ++){
+            int top=columnTops[localX*16+localZ];
+            int x=minX+localX;
+            int z=minZ+localZ;
+            if(x>=treeMinX && x<=treeMaxX && z>=treeMinZ && z<=treeMaxZ && spawn!=null){
+                top=Math.max(top,spawn.topY()+4);
+            }
+            if(top<minY)continue;
+            int startY=Math.min(maxY-1,top+2);
+            boolean surfaceFound=surface.getFirstAvailable(localX,localZ)>minY;
+            boolean floorFound=oceanFloor.getFirstAvailable(localX,localZ)>minY;
+            for(int y=startY;y>=minY && (!surfaceFound || !floorFound);y--){
+                var state=chunk.getBlockState(pos.set(x,y,z));
+                if(!surfaceFound){
+                    surface.update(localX,y,localZ,state);
+                    surfaceFound=surface.getFirstAvailable(localX,localZ)>minY;
+                }
+                if(!floorFound){
+                    oceanFloor.update(localX,y,localZ,state);
+                    floorFound=oceanFloor.getFirstAvailable(localX,localZ)>minY;
+                }
+            }
+        }
     }
 
     private void fillColumnInto(ColumnInfo column, int x, int z, String biomePath,
@@ -756,12 +827,7 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
         return null;
     }
 
-    /**
-     * Liefert das erzwungene Biom für eine Position, wenn „Force different
-     * Biome" aktiv ist, sonst {@code null}. Das Biom ergibt sich aus dem Ring
-     * (Abstand zum Spawn) plus dem Sektor (Richtung) und dadurch, dass jede
-     * Region das „nächste" Biom der Klima-Reihenfolge erhält.
-     */
+    /** Returns the stable biome assigned to this deterministic region of the sky map. */
     private BiomeChoice forcedBiomeChoiceAt(int x, int z) {
         if (!settings.forceDifferentBiome()) {
             return null;
@@ -770,16 +836,8 @@ public class SkylandsChunkGenerator extends ChunkGenerator {
         if (sequence.isEmpty()) {
             return null;
         }
-        Platform spawn = spawnPlatform;
-        double originX = spawn != null ? spawn.centerX() : 0.0;
-        double originZ = spawn != null ? spawn.centerZ() : 0.0;
-        double dx = x - originX;
-        double dz = z - originZ;
-        double distance = Math.sqrt(dx * dx + dz * dz);
-        int ring = (int) Math.floor(distance / BIOME_BAND);
-        double angle = Math.atan2(dz, dx);
-        int sector = (int) Math.floor((angle + Math.PI) / (2.0 * Math.PI) * BIOME_SECTORS);
-        int index = Math.floorMod(ring + sector, sequence.size());
+        int index = LandmassBiomeAssigner.biomeIndexAt(
+                x, z, settings.biomeSizeChunks(), sequence.size(), layoutSeed);
         return sequence.get(index);
     }
 

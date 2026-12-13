@@ -45,6 +45,7 @@ public final class SkylandsSettingsScreen extends OptionsSubScreen {
     private boolean structurePlatforms;
     private boolean caveHoles;
     private boolean forceDifferentBiome;
+    private int biomeSizeChunks;
 
     public SkylandsSettingsScreen(CreateWorldScreen parent, SkylandsSettings settings) {
         super(parent, Minecraft.getInstance().options,
@@ -63,6 +64,7 @@ public final class SkylandsSettingsScreen extends OptionsSubScreen {
         this.structurePlatforms = settings.structurePlatforms();
         this.caveHoles = settings.caveHoles();
         this.forceDifferentBiome = settings.forceDifferentBiome();
+        this.biomeSizeChunks = settings.biomeSizeChunks();
     }
 
     @Override
@@ -80,6 +82,9 @@ public final class SkylandsSettingsScreen extends OptionsSubScreen {
         addSlider("funnymod.skylands.option.connectivity",
                 0.0, 1.0, 0.01, connectivity, DEFAULTS.connectivity(),
                 value -> connectivity = value, SkylandsSettingsScreen::percent);
+        addSlider("funnymod.skylands.option.biome_size",
+                2, 64, 2, biomeSizeChunks, DEFAULTS.biomeSizeChunks(),
+                value -> biomeSizeChunks = (int) Math.round(value), SkylandsSettingsScreen::chunks);
         addSlider("funnymod.skylands.option.thickness",
                 0.5, 2.0, 0.05, thickness, DEFAULTS.thickness(),
                 value -> thickness = value, SkylandsSettingsScreen::multiplier);
@@ -203,7 +208,7 @@ public final class SkylandsSettingsScreen extends OptionsSubScreen {
                 heightAmplitude, heightBandStrength,
                 thickness, overhang,
                 layers, layerSpacing, layerVariation,
-                structurePlatforms, caveHoles, forceDifferentBiome
+                structurePlatforms, caveHoles, forceDifferentBiome, biomeSizeChunks
         );
 
         parent.getUiState().updateDimensions((registryAccess, dimensions) -> {
@@ -229,6 +234,11 @@ public final class SkylandsSettingsScreen extends OptionsSubScreen {
 
     private static Component blocks(double value) {
         return Component.translatable("funnymod.skylands.value.blocks",
+                (int) Math.round(value));
+    }
+
+    private static Component chunks(double value) {
+        return Component.translatable("funnymod.skylands.value.chunks",
                 (int) Math.round(value));
     }
 }

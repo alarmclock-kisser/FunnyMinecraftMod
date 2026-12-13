@@ -6,6 +6,7 @@
 		"ChunkGeneratorAccessor",
 		"ExampleMixin",
 		"LiquidBlockOreMixin",
+		"LavaStoneOreMixin",
 		"WorkerLavaSpreadMixin",
 		"PipeHopperMixin",
 		"SafeBlockDropMixin",
@@ -17,7 +18,17 @@
 		"GiantTreeMixin",
 		"GrapplingSwingMixin",
 		"HearthstoneDeathMixin",
-		"MultiWorldStorageMixin"
+		"MultiWorldStorageMixin",
+		"ExtendedBlockPosMixin",
+		"AbyssDimensionHeightMixin",
+		"AbyssSharedChunkAccessMixin",
+		"AbyssChunkSectionNbtMixin",
+		"AbyssChunkSectionStorageMixin",
+		"AbyssProtoChunkSectionMixin",
+		"AbyssFeatureDecorationMixin",
+		"CompactSharedChunkSectionsSaveMixin",
+		"VerticalChunkPacketMixin",
+		"TallDimensionPlayerChunkSenderMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

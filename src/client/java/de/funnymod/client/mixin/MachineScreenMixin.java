@@ -2,6 +2,8 @@ package de.funnymod.client.mixin;
 
 import de.funnymod.client.PlacerScreen;
 import de.funnymod.client.WorkerScreen;
+import de.funnymod.crafter.CrafterMenu;
+import de.funnymod.crafter.CrafterScreen;
 import de.funnymod.miner.MinerMenu;
 import de.funnymod.placer.PlacerMenu;
 import net.minecraft.client.Minecraft;
@@ -19,7 +21,10 @@ abstract class MachineScreenMixin {
     private static void funnymod$machine(MenuType<?> type,Minecraft client,int id,Component title,CallbackInfo ci){
         if(client.player==null || (type!=MenuType.GENERIC_9x4 && type!=MenuType.GENERIC_9x6))return;
         String text=title.getString();var inv=client.player.getInventory();
-        if(type==MenuType.GENERIC_9x6 && text.startsWith(MinerMenu.SKIN)){
+        if(type==MenuType.GENERIC_9x6 && text.startsWith(CrafterMenu.SKIN)){
+            var menu=CrafterMenu.client(id,inv);client.player.containerMenu=menu;
+            client.setScreen(new CrafterScreen(menu,inv,Component.literal(text.substring(CrafterMenu.SKIN.length()))));ci.cancel();
+        }else if(type==MenuType.GENERIC_9x6 && text.startsWith(MinerMenu.SKIN)){
             var menu=MinerMenu.client(id,inv);client.player.containerMenu=menu;
             client.setScreen(new WorkerScreen(menu,inv,Component.literal(text.substring(MinerMenu.SKIN.length()))));ci.cancel();
         }else if(type==MenuType.GENERIC_9x4 && text.startsWith(PlacerMenu.SKIN)){

@@ -9,15 +9,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Erz-Generator für Cobblestone.
+ * Erz-Generator für die Vanilla-Lava-Wasser-Reaktionen.
  *
- * Sobald Wasser und Lava zusammentreffen und daraus ein Cobblestone-Block
- * entsteht, wird dieser Block mit einer gewissen Chance direkt durch ein Erz
- * ersetzt. Der Spieler baut also anschließend das Erz ab und erhält die
- * normalen Erz-Drops – es wird nicht erst beim Abbauen von Cobblestone
- * zusätzlich etwas gedroppt.
+ * Wenn Lava und Wasser Cobblestone oder durch nach unten fließende Lava Stein
+ * erzeugen, wird der jeweilige Block mit derselben Chance direkt durch ein Erz
+ * ersetzt. Der Spieler baut anschließend das Erz ab und erhält die normalen
+ * Erz-Drops; es wird nicht erst beim Abbauen zusätzlich etwas gedroppt.
  *
- * Chancen pro entstehendem Cobblestone-Block:
+ * Chancen pro entstehendem Cobblestone- oder Stein-Block:
  *   Kohle:  10 %
  *   Eisen:   5 %
  *   Kupfer:  2 %
@@ -62,14 +61,14 @@ public final class CobblestoneOreGenerator {
     }
 
     public static void register() {
-        LOGGER.info("Cobblestone-Erzgenerator aktiv: Wasser+Lava kann direkt Erz statt Cobblestone erzeugen");
+        LOGGER.info("Lava-Wasser-Erzgenerator aktiv: Cobblestone und Stein können direkt Erz statt Block erzeugen");
     }
 
     /**
-     * Würfelt aus, ob ein frisch entstandener Cobblestone-Block durch Erz
-     * ersetzt wird.
+     * Würfelt aus, ob ein durch Lava/Wasser erzeugter Basisblock durch Erz
+     * ersetzt wird. Wird für Cobblestone- und Stein-Reaktionen verwendet.
      *
-     * @return Der Erz-Blockzustand oder {@code null}, wenn Cobblestone bleiben soll.
+     * @return Der Erz-Blockzustand oder {@code null}, wenn der Basisblock bleiben soll.
      */
     public static BlockState rollOre(RandomSource random) {
         if (!SkyblockMod.isOreGeneratorEnabled()) {

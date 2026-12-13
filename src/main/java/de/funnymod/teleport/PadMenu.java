@@ -29,6 +29,7 @@ public final class PadMenu {
     private static final int W=29,H=15,MAX_ZOOM=10;
     private static final FontDescription FONT=new FontDescription.Resource(FunnyMod.id("map"));
     private static final Map<UUID,Menu> ACTIVE=new HashMap<>();
+    private static final Set<UUID> SUPPRESS_UNTIL_LEAVE=new HashSet<>();
     private static int sequence;
     private record Pin(BlockPos pos, boolean edge, int arrow) {}
     private static final class Menu {
@@ -59,12 +60,17 @@ public final class PadMenu {
                     zoom(p,m,IntegerArgumentType.getInteger(ctx,"step"));return 1;
                 })))));
         ServerTickEvents.END_SERVER_TICK.register(server->{for(var player:server.getPlayerList().getPlayers()){
-            var under=player.blockPosition().below();var m=ACTIVE.get(player.getUUID());
-            if(m!=null && (m.originWorld!=player.level() || !standing(player,m.origin))){ACTIVE.remove(player.getUUID());m=null;}
-            if(m==null && standing(player,under))open(player,under);
+            UUID id=player.getUUID();
+            var under=player.blockPosition().below();var m=ACTIVE.get(id);
+            boolean onPad=standing(player,under);
+            if(!onPad)SUPPRESS_UNTIL_LEAVE.remove(id);
+            if(m!=null && (m.originWorld!=player.level() || !standing(player,m.origin))){ACTIVE.remove(id);m=null;}
+            if(m==null && onPad && !SUPPRESS_UNTIL_LEAVE.contains(id))open(player,under);
         }});
-        ServerPlayConnectionEvents.DISCONNECT.register((handler,server)->ACTIVE.remove(handler.player.getUUID()));
-        ServerLifecycleEvents.SERVER_STOPPED.register(server->ACTIVE.clear());
+        ServerPlayConnectionEvents.DISCONNECT.register((handler,server)->{
+            ACTIVE.remove(handler.player.getUUID());SUPPRESS_UNTIL_LEAVE.remove(handler.player.getUUID());
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server->{ACTIVE.clear();SUPPRESS_UNTIL_LEAVE.clear();});
     }
     static boolean standing(ServerPlayer p,BlockPos pos){return p.isAlive() && !p.isSpectator() && !p.isPassenger()
             && p.blockPosition().below().equals(pos) && Math.abs(p.getY()-pos.getY()-1)<0.075 && p.level().getBlockState(pos).is(TeleportPad.BLOCK);}
@@ -75,7 +81,7 @@ public final class PadMenu {
     private static void editName(ServerPlayer p,Menu m){
         m.refresh();m.editing=true;
         var input=new Input("name",new TextInput(220,Component.literal("Name"),true,PadAtlas.name(m.originWorld,m.origin),PadAtlas.NAME_LIMIT,Optional.empty()));
-        var common=new CommonDialogData(Component.literal("Wegpunkt benennen"),Optional.empty(),true,false,DialogAction.NONE,
+        var common=new CommonDialogData(Component.literal("Wegpunkt benennen"),Optional.empty(),true,false,DialogAction.CLOSE,
                 List.of(new PlainMessage(Component.literal("Standort: "+PadAtlas.coordinates(m.origin)+"\nLeer lassen für den Koordinatennamen."),260)),List.of(input));
         String command="/"+CMD+" name "+m.revision+" \"$(name)\"";
         var template=ParsedTemplate.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE,new com.google.gson.JsonPrimitive(command)).getOrThrow();
@@ -84,9 +90,12 @@ public final class PadMenu {
         p.openDialog(Holder.direct(new MultiActionDialog(common,List.of(save),Optional.of(cancel),1)));
     }
     private static ActionButton button(String text,int width,ClickEvent event){return new ActionButton(new CommonButtonData(Component.literal(text),width),Optional.of(new StaticAction(event)));}
-    private static ActionButton close(Menu m,ServerPlayer p){return button("Schließen",100,m.action(()->p.connection.send(ClientboundClearDialogPacket.INSTANCE)));}
+    private static ActionButton close(Menu m,ServerPlayer p){return button("Schließen",100,m.action(()->{
+        UUID id=p.getUUID();ACTIVE.remove(id);SUPPRESS_UNTIL_LEAVE.add(id);
+        p.connection.send(ClientboundClearDialogPacket.INSTANCE);
+    }));}
     private static void dialog(ServerPlayer p,Component body,List<ActionButton> buttons,int columns,Menu m){
-        var common=new CommonDialogData(Component.translatableWithFallback(TITLE,"Teleporterkarte"),Optional.empty(),true,false,DialogAction.NONE,List.of(new PlainMessage(body,300)),List.of());
+        var common=new CommonDialogData(Component.translatableWithFallback(TITLE,"Teleporterkarte"),Optional.empty(),true,false,DialogAction.CLOSE,List.of(new PlainMessage(body,300)),List.of());
         p.openDialog(Holder.direct(new MultiActionDialog(common,buttons,Optional.of(close(m,p)),columns)));
     }
     private static MutableComponent glyph(char c,int rgb){return Component.literal(String.valueOf(c)).withStyle(s->s.withFont(FONT).withColor(rgb));}

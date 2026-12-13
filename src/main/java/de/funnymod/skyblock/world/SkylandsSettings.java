@@ -24,7 +24,8 @@ public record SkylandsSettings(
         double layerVariation,
         boolean structurePlatforms,
         boolean caveHoles,
-        boolean forceDifferentBiome
+        boolean forceDifferentBiome,
+        int biomeSizeChunks
 ) {
 
     public static final SkylandsSettings DEFAULT = new SkylandsSettings(
@@ -40,7 +41,8 @@ public record SkylandsSettings(
             0.35,   // zusätzliche Höhenvariation der Nebenebenen
             true,   // Dörfer, Strongholds usw. mit Plateau
             true,   // Höhlen/Öffnungen in dicken Landmassen
-            false   // normale Biomverteilung; an = erzwungene Biom-Wechsel
+            false,  // normale Biomverteilung; an = erzwungene Biom-Wechsel
+            8       // ungefähre Breite einer Biome-Region in Chunks
     );
 
     public static final Codec<SkylandsSettings> CODEC = RecordCodecBuilder.create(instance ->
@@ -83,7 +85,10 @@ public record SkylandsSettings(
                             .forGetter(SkylandsSettings::caveHoles),
                     Codec.BOOL
                             .optionalFieldOf("force_different_biome", DEFAULT.forceDifferentBiome)
-                            .forGetter(SkylandsSettings::forceDifferentBiome)
+                            .forGetter(SkylandsSettings::forceDifferentBiome),
+                    Codec.intRange(2, 64)
+                            .optionalFieldOf("biome_size_chunks", DEFAULT.biomeSizeChunks)
+                            .forGetter(SkylandsSettings::biomeSizeChunks)
             ).apply(instance, SkylandsSettings::new)
     );
 
@@ -98,5 +103,6 @@ public record SkylandsSettings(
         layers = Mth.clamp(layers, 1, 4);
         layerSpacing = Mth.clamp(layerSpacing, 40, 160);
         layerVariation = Mth.clamp(layerVariation, 0.0, 1.0);
+        biomeSizeChunks = Mth.clamp(biomeSizeChunks, 2, 64);
     }
 }

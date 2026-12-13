@@ -20,7 +20,8 @@
           "layer_spacing": 96,
           "layer_variation": 0.35,
           "structure_platforms": true,
-          "cave_holes": true
+          "cave_holes": true,
+          "force_different_biome": false
         }
       }
     },

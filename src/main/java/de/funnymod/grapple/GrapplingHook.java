@@ -16,6 +16,7 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -31,9 +32,12 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.ChunkPos;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** Server-side hook simulation; vanilla clients see its particles and item model. */
@@ -44,6 +48,12 @@ public final class GrapplingHook extends SimplePolymerItem {
     private static final double FULL_SPEED = 4.8;
     private static final double GRAVITY = 0.06;
     private static final double MAX_ROPE_LENGTH = 1152.0;
+    private static final double MAX_PULL_SPEED = 3.0;
+    private static final double PULL_ACCELERATION = 0.45;
+    private static final int MAX_HOOK_TICKS = 1200;
+    // Unique loading ticket: do not borrow PLAYER_LOADING, whose tickets belong to players.
+    private static final TicketType HOOK_CHUNK_TICKET = new TicketType(0L,
+            TicketType.FLAG_LOADING | TicketType.FLAG_KEEP_DIMENSION_ACTIVE);
     private static final DustParticleOptions ROPE = new DustParticleOptions(0xb9a797, 0.8f);
     // Bright glowing tip so the flying hook is clearly visible against any background.
     private static final DustParticleOptions ARROW_GLOW = new DustParticleOptions(0x8be9fd, 2.0f);
@@ -64,7 +74,9 @@ public final class GrapplingHook extends SimplePolymerItem {
         int ticks;
         int pullTicks;
         int stuckTicks;
+        int waitingForChunkTicks;
         double lastDistance = Double.POSITIVE_INFINITY;
+        final Set<ChunkPos> ticketedChunks = new HashSet<>();
 
         Hook(ServerPlayer player, InteractionHand hand, double speed) {
             this.world = player.level();
@@ -83,7 +95,10 @@ public final class GrapplingHook extends SimplePolymerItem {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 Hook hook = HOOKS.get(player.getUUID());
-                if (hook != null && !tick(player, hook)) HOOKS.remove(player.getUUID());
+                if (hook != null && !tick(player, hook)) {
+                    HOOKS.remove(player.getUUID());
+                    releaseChunkTickets(hook);
+                }
                 Charge charge = CHARGES.get(player.getUUID());
                 if (charge != null && (!player.isAlive() || player.isSpectator() || player.isPassenger()
                         || player.level() != charge.world() || !player.isUsingItem()
@@ -93,10 +108,14 @@ public final class GrapplingHook extends SimplePolymerItem {
             }
         });
         ServerPlayConnectionEvents.DISCONNECT.register((listener, server) -> {
-            HOOKS.remove(listener.player.getUUID());
+            Hook hook = HOOKS.remove(listener.player.getUUID());
+            if (hook != null) releaseChunkTickets(hook);
             CHARGES.remove(listener.player.getUUID());
         });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> { HOOKS.clear(); CHARGES.clear(); });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            HOOKS.values().forEach(GrapplingHook::releaseChunkTickets);
+            HOOKS.clear(); CHARGES.clear();
+        });
         AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) ->
                 player instanceof ServerPlayer sp && release(sp) ? InteractionResult.FAIL : InteractionResult.PASS);
         AttackEntityCallback.EVENT.register((player, world, hand, target, hit) ->
@@ -159,7 +178,9 @@ public final class GrapplingHook extends SimplePolymerItem {
     }
 
     private static boolean release(ServerPlayer player) {
-        boolean removed = HOOKS.remove(player.getUUID()) != null;
+        Hook hook = HOOKS.remove(player.getUUID());
+        boolean removed = hook != null;
+        if (hook != null) releaseChunkTickets(hook);
         if (CHARGES.remove(player.getUUID()) != null) {
             player.stopUsingItem();
             removed = true;
@@ -173,6 +194,7 @@ public final class GrapplingHook extends SimplePolymerItem {
         if (!player.isAlive() || player.isSpectator() || player.isPassenger() || player.level() != hook.world
                 || !player.getItemInHand(hook.hand).is(item)) return false;
         ++hook.ticks;
+        if (hook.ticks > MAX_HOOK_TICKS) return false;
         if (hook.anchor == null) {
             Vec3 next = hook.position.add(hook.velocity);
             boolean atLimit = hook.origin.distanceTo(next) > MAX_ROPE_LENGTH;
@@ -185,11 +207,25 @@ public final class GrapplingHook extends SimplePolymerItem {
                 }
                 next = hook.position.add(hook.velocity.scale(low));
             }
-            if (!hook.world.hasChunkAt(BlockPos.containing(next))) return false;
+            BlockPos nextBlock = BlockPos.containing(next);
+            if (!hook.world.hasChunkAt(nextBlock)) {
+                ChunkPos targetChunk = new ChunkPos(nextBlock.getX() >> 4, nextBlock.getZ() >> 4);
+                if (hook.ticketedChunks.add(targetChunk)) {
+                    hook.world.getChunkSource().addTicketWithRadius(HOOK_CHUNK_TICKET, targetChunk, 0);
+                }
+                if (++hook.waitingForChunkTicks > 200) return false;
+                return true;
+            }
+            hook.waitingForChunkTicks = 0;
             var hit = hook.world.clip(new ClipContext(hook.position, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
             if (hit.getType() == HitResult.Type.BLOCK) {
                 hook.anchor = hit.getBlockPos();
                 hook.position = hit.getLocation().add(Vec3.atLowerCornerOf(hit.getDirection().getUnitVec3i()).scale(0.12));
+                // Keep the anchor chunk loaded for the duration of the pull.
+                ChunkPos anchorChunk = new ChunkPos(hook.anchor.getX() >> 4, hook.anchor.getZ() >> 4);
+                if (hook.ticketedChunks.add(anchorChunk)) {
+                    hook.world.getChunkSource().addTicketWithRadius(HOOK_CHUNK_TICKET, anchorChunk, 0);
+                }
                 hook.world.playSound(null, hook.anchor, SoundEvents.CHAIN_HIT, SoundSource.PLAYERS, 0.7f, 1.2f);
                 double blocksAway = hook.origin.distanceTo(Vec3.atCenterOf(hook.anchor));
                 player.sendOverlayMessage(Component.translatable("funnymod.grappling_hook.hit", Math.round(blocksAway)));
@@ -208,25 +244,28 @@ public final class GrapplingHook extends SimplePolymerItem {
             // Release if another block cuts the rope, even while waiting to pull.
             if (hook.world.clip(new ClipContext(eye, hook.position, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.BLOCK) return false;
             if (hook.pulling) {
-                if (distance < 1.6 || ++hook.pullTicks > 400) return false;
-                hook.stuckTicks = distance >= hook.lastDistance - 0.015 ? hook.stuckTicks + 1 : 0;
-                hook.lastDistance = distance;
-                if (hook.stuckTicks > 15) return false;
-                Vec3 pull = hook.position.subtract(eye).normalize().scale(2.55);
-                Vec3 vel = player.getDeltaMovement().scale(0.3).add(pull);
-                // Dreifach starke Zugkraft für den gesamten Flug – auch hochwärts –,
-                // damit man schnell zum Anker kommt und nicht zu lange in der Luft
-                // bleibt. Erst kurz vor dem Hookziel wird gedämpft, damit die
-                // Landung kontrolliert erfolgt: rund 2 Blöcke Auftrieb für Kanten,
-                // aber nie ein Hochschuss oder wildes Wirbeln.
-                if (distance < 6.0) {
-                    if (vel.length() > 1.6) {
-                        vel = vel.normalize().scale(1.6);
-                    }
-                    if (vel.y > 0.6) {
-                        vel = new Vec3(vel.x, 0.6, vel.z);
-                    }
+                if (distance < 1.6) {
+                    player.setDeltaMovement(Vec3.ZERO);
+                    player.hurtMarked = true;
+                    player.resetFallDistance();
+                    return false;
                 }
+                if (++hook.pullTicks > 400) return false;
+                hook.stuckTicks = distance >= hook.lastDistance - 0.02 ? hook.stuckTicks + 1 : 0;
+                hook.lastDistance = distance;
+                if (hook.stuckTicks > 60) return false;
+
+                // Steer the velocity toward the anchor while damping sideways
+                // momentum. A fixed pull vector kept accumulating speed and
+                // caused high-charge swings to orbit past the target.
+                Vec3 direction = hook.position.subtract(eye).normalize();
+                Vec3 current = player.getDeltaMovement();
+                double currentToward = current.dot(direction);
+                Vec3 lateral = current.subtract(direction.scale(currentToward)).scale(0.18);
+                if (lateral.length() > 0.25) lateral = lateral.normalize().scale(0.25);
+                double targetSpeed = Math.min(MAX_PULL_SPEED, Math.max(0.35, distance * 0.22));
+                double speed = Math.clamp(currentToward + PULL_ACCELERATION, 0.0, targetSpeed);
+                Vec3 vel = direction.scale(speed).add(lateral);
                 player.setDeltaMovement(vel);
                 player.hurtMarked = true;
                 player.resetFallDistance();
@@ -234,6 +273,13 @@ public final class GrapplingHook extends SimplePolymerItem {
         }
         if (hook.anchor != null && (hook.ticks & 1) == 0) drawRope(hook.world, player.getEyePosition(), hook.position);
         return true;
+    }
+
+    private static void releaseChunkTickets(Hook hook) {
+        for (ChunkPos chunk : hook.ticketedChunks) {
+            hook.world.getChunkSource().removeTicketWithRadius(HOOK_CHUNK_TICKET, chunk, 0);
+        }
+        hook.ticketedChunks.clear();
     }
 
     private static void drawRope(ServerLevel world, Vec3 from, Vec3 to) {

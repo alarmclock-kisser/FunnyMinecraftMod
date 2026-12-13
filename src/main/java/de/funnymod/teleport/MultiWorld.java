@@ -142,6 +142,8 @@ public final class MultiWorld {
         for (ServerLevel lvl : extraLevels) {
             try {
                 LOG.info("MultiWorld: Speichere extra Welt '{}'…", saveFolderName(lvl));
+                
+                // Normales Speichern für alle Welttypen
                 lvl.save(null, true, false);
                 lvl.getChunkSource().close();
             } catch (Throwable t) {
@@ -344,7 +346,7 @@ public final class MultiWorld {
                 false,           // isDebug
                 seed,
                 ImmutableList.of(),  // customSpawners
-                false            // enableCustomSpawners
+                true             // tickTime: scheduled block/fluid ticks need an advancing game time
         );
 
         return level;
