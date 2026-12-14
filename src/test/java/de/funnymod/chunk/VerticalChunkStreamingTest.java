@@ -1,6 +1,6 @@
 package de.funnymod.chunk;
 
-import de.funnymod.abyss.AbyssClientProjection;
+import de.funnymod.abyss.AbyssWorldLayout;
 import de.funnymod.abyss.AbyssChunkGenerator;
 import org.junit.jupiter.api.Test;
 
@@ -12,13 +12,13 @@ class VerticalChunkStreamingTest {
     @Test
     void initialWindowAtTheRimIncludesTheShaftStartAndNearbyUpperTerrain() {
         var window = VerticalChunkStreaming.windowAt(
-                AbyssClientProjection.SURFACE_Y, AbyssChunkGenerator.WORLD_MIN_Y,
+                AbyssWorldLayout.SURFACE_Y, AbyssChunkGenerator.WORLD_MIN_Y,
                 AbyssChunkGenerator.WORLD_MAX_Y + 1);
 
         assertEquals(1_088, window.minY());
         assertEquals(1_984, window.maxY());
         assertTrue(window.containsSection(68));
-        assertTrue(window.containsSection(AbyssClientProjection.SURFACE_Y >> 4));
+        assertTrue(window.containsSection(AbyssWorldLayout.SURFACE_Y >> 4));
         assertFalse(window.containsSection(67));
         assertFalse(window.containsSection(124));
     }

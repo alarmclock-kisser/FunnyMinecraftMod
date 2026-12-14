@@ -2,7 +2,7 @@
 
 ## Kurzantwort
 
-**Ja.** Die volle Abyss-Tiefe bleibt serverseitig erhalten; der Server projiziert für Vanilla-Clients eine kompatible Sichtwelt. Minecraft 26.1 begrenzt DimensionTypes standardmäßig anhand der gepackten `BlockPos`-Y-Breite. Dafür sind gezielte Eingriffe in Registry- und Chunkpakete nötig.
+**Ja, mit FunnyMinecraftMod auf Server und Client.** Beide Seiten verwenden dieselbe volle Abyss-Dimension; der Server sendet pro Chunk nur das aktive Höhenfenster mit einem FunnyMod-Protokollkopf. Vanilla-Clients ohne Mod werden nicht unterstützt. Minecraft 26.1 begrenzt DimensionTypes standardmäßig anhand der gepackten `BlockPos`-Y-Breite.
 
 ## Verifizierte Befunde im lokalen Minecraft 26.1 JAR
 
@@ -17,7 +17,7 @@
 1. `AbyssDimensionHeightMixin` setzt vor dem Erstellen der DimensionType-Codec-Grenzen deren Bit-/Höhenwerte auf eine 16-Bit-Y-Kapazität. Damit liegt die zulässige symmetrische DimensionType-Range bei etwa ±32k. Der Server verwendet Y=-20.000..2.031 (Höhe 22.032); Oberfläche und Meeresspiegel liegen bei Y=1.568 bzw. 1.457.
 2. `ExtendedBlockPosMixin` lässt gewöhnliche BlockPos-Werte im normalen Y-Bereich byte-identisch. Für Y außerhalb davon wird der sonst ungültige 12-Bit-Wert `0x7ff` als Escape-Marker genutzt; drei signierte 17-Bit-Koordinaten passen in die übrigen 52 Bits. Der unterstützte Escape-Koordinatenbereich ist [-65.536, 65.535].
 3. Die Abyss-WorldBorder begrenzt X/Z auf 64.000 Durchmesser (±32.000), also innerhalb des Escape-Bereichs.
-4. Der Server hält die volle Dimension einschließlich Tiefe gemäß `max_depth`. Für Vanilla-Verbindungen wird der DimensionType auf Y=-2.032..2.031 projiziert. Der sichtbare Abyss reicht von Oberfläche Y=1.568 bis zur sicheren Grenze Y=-2.032 (3.600 Tiefenblöcke); bei größerer konfigurierter Tiefe trennt eine Bedrock-Barriere den darunterliegenden Serverbereich ab.
+4. Server und modded Client halten denselben DimensionType Y=-20.000..2.031 (Höhe 22.032). Chunk-Sections werden gemeinsam mit ihrem tatsächlichen `min_y`/`max_y`-Fenster serialisiert; Heightmaps und Licht bleiben im vollständigen Dimensionsformat. Die Oberfläche liegt bei Y=1.568. Die Bedrock-Grenze liegt bei Y=-2.032; tiefere konfigurierte Serverbereiche bleiben darunter abgetrennt.
 
 ## Runtime-Ergebnisse (lokaler Dedicated-Server)
 
@@ -44,18 +44,18 @@
 
 ## Was noch nicht bewiesen ist
 
-- Ein echter Login und längerer Lauf mit einem unveränderten Vanilla-Client. Die Projektion von DimensionType, Chunk-Sections, Höhenkarten, BlockEntities und Licht ist implementiert und die automatisierten Tests laufen; ein Live-Verbindungstest steht noch aus.
+- Ein echter Login und längerer Lauf mit dem korrigierten Section-Window-Protokoll steht noch aus. Der Clientlog vom 14.12.2026 belegte den vorherigen Fehler: Server-Heightmaps kamen mit 52 Longs an, während der Client für die volle Dimension 64 erwartete; anschließend geriet der Section-Decoder aus dem Takt. Die feste 4.064-Block-Projektion wurde deshalb entfernt.
 - Alle Pfade, die gepackte BlockPos-Werte über Netzwerkpakete übertragen, insbesondere Block-Updates und Entity-Positionen. Vanilla-Spieler bleiben innerhalb des normalen Y-Bereichs; die tieferen Serverdaten werden nicht an sie übertragen.
 - Lighting, längere Laufzeit und Netzwerk-/Speicherbedarf bei breiter Erkundung mit 1.377 serverseitigen Chunk-Sections. Die Chunk-Arrays teilen unmaterialisierte Luft-Sections bereits beim Aufbau; Terrain/Biome bleiben bis zum aktiven Höhenfenster lazy.
 
 ## Kompatibilität
 
-- **Vanilla-Client vorgesehen:** FunnyMinecraftMod muss nur auf dem Server installiert sein. Der Client erhält einen Vanilla-kompatiblen DimensionType und Chunkdaten nur für Y=-2.032..2.031; unterhalb davon verhindert eine Bedrock-Barriere den Zugang.
-- Die volle Tiefe bleibt serverseitig vorhanden. Hohe Abyss-Positionen im Save benötigen zum korrekten Lesen weiterhin die Mod; Vanilla-Spieler erhalten diese tieferen Daten nicht.
+- **Modded Client erforderlich:** FunnyMinecraftMod muss auf dem Server und auf jedem Client installiert sein. Das Chunkpaket enthält einen FunnyMod-Header für das aktive Höhenfenster.
+- Die volle Dimension bleibt auf beiden Seiten erhalten; hohe Abyss-Positionen im Save benötigen weiterhin die Mod.
 - Kein Promise für Mods, die selbst außerhalb der Vanilla-Grenzen gepackte BlockPos-Werte verwenden; Extended-Positionen außerhalb ±65.535 lösen bewusst eine klare Exception aus, statt still zu korruptieren.
 
 ## Performance-Warnung
 
-22.032 Blöcke bedeuten **1.377 Chunk-Sections pro vertikalem Chunk**. `VerticalChunkStreaming` ergänzt den normalen Chunk-Sender allgemein für Dimensionen über 1.024 Blöcken Höhe: Terrain und Biome außerhalb eines 256-Block-Fensters werden lazy gehalten. Beim Abstieg wandert das Fenster in 128-Block-Schritten; die aktuell getrackten horizontalen Chunk-Columns werden in Portionen von 8 pro Tick erneut gesendet. Für Vanilla werden die 254 Sections der kompatiblen 4.064-Block-Sichtwelt ohne mod-eigenen Header serialisiert. Horizontale View-Distance bleibt unverändert.
+22.032 Blöcke bedeuten **1.377 Chunk-Sections pro vertikalem Chunk**. `VerticalChunkStreaming` ergänzt den normalen Chunk-Sender allgemein für Dimensionen über 1.024 Blöcken Höhe: Das aktive Chunkfenster umfasst derzeit 896 Blöcke (56 Sections) und wandert in 64-Block-Schritten; pro Tick werden bis zu 20 getrackte Chunks erneut gesendet. Außerhalb des Fensters bleiben Terrain-Sections lazy, während die Biome-Daten clientseitig verworfen werden. Horizontale View-Distance bleibt unverändert.
 
-Der Paketfilter und die Lazy-Generation sind serverseitig geprüft; der echte Vanilla-Login, Client-Rendering und das Nachladen beim Fallen müssen noch praktisch getestet werden. Bereits bestehende Abyss-Welten werden nicht automatisch vertikal verschoben; für den neuen Oberflächenstand muss eine neue Abyss-Welt erstellt werden.
+Der Paketfilter und die Lazy-Generation sind serverseitig geprüft; der korrigierte Client-Login, Client-Rendering und das Nachladen beim Fallen müssen noch praktisch getestet werden. Bereits bestehende Abyss-Welten werden nicht automatisch vertikal verschoben; für den neuen Oberflächenstand muss eine neue Abyss-Welt erstellt werden.
