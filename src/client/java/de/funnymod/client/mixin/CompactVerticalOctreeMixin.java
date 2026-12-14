@@ -25,7 +25,7 @@ abstract class CompactVerticalOctreeMixin {
             index = 1)
     private int funnymod$extendAbyssHorizontalOctree(
             SectionPos cameraSection, int viewDistance, int sectionGridSizeY, int dimensionMinY) {
-        if (dimensionMinY > -4_096) return viewDistance;
+        if (dimensionMinY != AbyssChunkGenerator.WORLD_MIN_Y) return viewDistance;
         return AbyssRenderDistanceProfile.clientDistance(viewDistance, true);
     }
 
@@ -39,7 +39,7 @@ abstract class CompactVerticalOctreeMixin {
             SectionPos cameraSection, int viewDistance, int sectionGridSizeY, int dimensionMinY) {
         // Only the very tall Abyss dimension (minY -20000) has a sliding grid
         // that can leave the vanilla 2048-block octree root behind.
-        if (dimensionMinY > -4096) return dimensionMinY;
+        if (dimensionMinY != AbyssChunkGenerator.WORLD_MIN_Y) return dimensionMinY;
 
         int cameraSectionY = cameraSection.y();
         int windowHeight = VerticalChunkStreaming.WINDOW_BELOW_BLOCKS

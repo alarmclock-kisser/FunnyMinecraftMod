@@ -2,7 +2,6 @@ package de.funnymod.mixin;
 
 import de.funnymod.abyss.AbyssChunkSectionPool;
 import de.funnymod.abyss.AbyssChunkGenerator;
-import de.funnymod.skyblock.world.SkylandsAirSectionPool;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -21,9 +20,12 @@ abstract class AbyssChunkSectionStorageMixin {
     private void funnymod$detachSharedSectionBeforeBlockWrite(BlockPos pos,BlockState state,int flags,
                                                                CallbackInfoReturnable<BlockState> cir){
         var chunk=(LevelChunk)(Object)this;
+        if (chunk.getMinY()!=AbyssChunkGenerator.WORLD_MIN_Y
+                || chunk.getHeight()!=AbyssChunkGenerator.WORLD_HEIGHT
+                || !(chunk.getLevel() instanceof ServerLevel level)
+                || !(level.getChunkSource().getGenerator() instanceof AbyssChunkGenerator)) return;
         int sectionIndex=Math.floorDiv(pos.getY()-chunk.getMinY(),16);
         AbyssChunkSectionPool.detachSection(chunk,sectionIndex);
-        SkylandsAirSectionPool.detachSection(chunk,sectionIndex);
     }
 
     @Inject(method="setBlockState",at=@At("RETURN"))
@@ -40,7 +42,10 @@ abstract class AbyssChunkSectionStorageMixin {
     @Inject(method="replaceBiomes",at=@At("HEAD"))
     private void funnymod$detachSharedSectionsBeforeBiomeWrite(FriendlyByteBuf buffer,CallbackInfo ci){
         var chunk=(LevelChunk)(Object)this;
+        if (chunk.getMinY()!=AbyssChunkGenerator.WORLD_MIN_Y
+                || chunk.getHeight()!=AbyssChunkGenerator.WORLD_HEIGHT
+                || !(chunk.getLevel() instanceof ServerLevel level)
+                || !(level.getChunkSource().getGenerator() instanceof AbyssChunkGenerator)) return;
         AbyssChunkSectionPool.detachAll(chunk);
-        SkylandsAirSectionPool.detachAll(chunk);
     }
 }

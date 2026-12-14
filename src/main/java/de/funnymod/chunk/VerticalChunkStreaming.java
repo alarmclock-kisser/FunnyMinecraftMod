@@ -1,5 +1,6 @@
 package de.funnymod.chunk;
 
+import de.funnymod.abyss.AbyssClientProjection;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -27,7 +28,6 @@ public final class VerticalChunkStreaming {
     public static final int WINDOW_BELOW_BLOCKS = 192;
     public static final int WINDOW_ABOVE_BLOCKS = 128;
     public static final int WINDOW_STEP_BLOCKS = 64;
-    private static final int TALL_DIMENSION_THRESHOLD = 1_024;
     private static final int CHUNKS_RESENT_PER_TICK = 4;
 
     private static final ThreadLocal<Window> SERIALIZATION_WINDOW = new ThreadLocal<>();
@@ -39,9 +39,9 @@ public final class VerticalChunkStreaming {
         ServerTickEvents.END_SERVER_TICK.register(VerticalChunkStreaming::tick);
     }
 
-    /** Vanilla-sized dimensions are unaffected; oversized mod dimensions use 16-cube streaming. */
+    /** Only the Abyss generator uses the sliding vertical chunk window. */
     public static boolean isEnabled(Level level) {
-        return level.getHeight() > TALL_DIMENSION_THRESHOLD;
+        return AbyssClientProjection.isAbyssLevel(level);
     }
 
     public static Window activeWindow(ServerPlayer player) {
@@ -106,7 +106,7 @@ public final class VerticalChunkStreaming {
 
     /** @param dimensionMaxYExclusive one block above the dimension's inclusive max Y */
     public static Window windowAt(double y, int dimensionMinY, int dimensionMaxYExclusive) {
-        if (dimensionMaxYExclusive - dimensionMinY <= TALL_DIMENSION_THRESHOLD) {
+        if (dimensionMaxYExclusive - dimensionMinY <= 1_024) {
             return new Window(dimensionMinY, dimensionMaxYExclusive);
         }
 

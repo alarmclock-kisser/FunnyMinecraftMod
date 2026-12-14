@@ -1,5 +1,6 @@
 package de.funnymod.client.mixin;
 
+import de.funnymod.abyss.AbyssClientProjection;
 import de.funnymod.chunk.VerticalChunkStreaming;
 import de.funnymod.client.ClientVerticalSectionPool;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -20,7 +21,7 @@ abstract class CompactVerticalClientLightMixin {
 
     @Inject(method="enableChunkLight",at=@At("HEAD"),cancellable=true)
     private void funnymod$enableOnlyStreamedLight(LevelChunk chunk,int chunkX,int chunkZ,CallbackInfo ci){
-        if(level==null || level.getHeight()<=512)return;
+        if(level==null || !AbyssClientProjection.isAbyssLevel(level))return;
         var window=ClientVerticalSectionPool.windowFor(level,
                 level.getMaxY());
         int firstSection=Math.max(level.getMinSectionY(),Math.floorDiv(window.minY(),16));

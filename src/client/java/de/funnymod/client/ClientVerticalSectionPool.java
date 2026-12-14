@@ -1,6 +1,8 @@
 package de.funnymod.client;
 
 import de.funnymod.abyss.AbyssChunkSectionPool;
+import de.funnymod.abyss.AbyssClientProjection;
+import de.funnymod.abyss.AbyssChunkGenerator;
 import de.funnymod.chunk.VerticalChunkStreaming;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -32,6 +34,12 @@ public final class ClientVerticalSectionPool {
 
     private ClientVerticalSectionPool() {}
 
+    private static boolean isAbyss(Level level){
+        int minY=level.getMinY();
+        if(minY!=AbyssChunkGenerator.WORLD_MIN_Y && minY!=AbyssClientProjection.CLIENT_MIN_Y)return false;
+        return AbyssClientProjection.isAbyssLevel(level);
+    }
+
     public static VerticalChunkStreaming.Window windowFor(Level level,double fallbackY){
         var player=Minecraft.getInstance().player;
         double y=player!=null && player.level()==level?player.getY():fallbackY;
@@ -39,13 +47,7 @@ public final class ClientVerticalSectionPool {
     }
 
     public static VerticalChunkStreaming.Window windowAtCamera(Level level,double y){
-        if(level.getHeight()<=512)return new VerticalChunkStreaming.Window(level.getMinY(),level.getMaxY()+1);
-        if(level.getHeight()<=1_024){
-            int cameraSection=Math.floorDiv((int)Math.floor(y),16);
-            // Slide by 8 sections (128 blocks), not every camera section.
-            int firstSection=Math.floorDiv(cameraSection-20,8)*8;
-            return new VerticalChunkStreaming.Window(firstSection*16,(firstSection+40)*16);
-        }
+        if(!isAbyss(level))return new VerticalChunkStreaming.Window(level.getMinY(),level.getMaxY()+1);
         return VerticalChunkStreaming.windowAt(y,level.getMinY(),level.getMaxY()+1);
     }
 
@@ -72,7 +74,7 @@ public final class ClientVerticalSectionPool {
     }
 
     public static void beginPacketRead(LevelChunk chunk,FriendlyByteBuf buffer){
-        if(!(chunk.getLevel() instanceof ClientLevel level) || level.getHeight()<=1_024){
+        if(!(chunk.getLevel() instanceof ClientLevel level) || !isAbyss(level)){
             PACKET_READ.remove();return;
         }
         double fallbackY=level.getMaxY();
@@ -105,7 +107,7 @@ public final class ClientVerticalSectionPool {
 
     public static void endPacketRead(){
         PacketReadState state=PACKET_READ.get();
-        if(state!=null && state.level.getHeight()>1_024
+        if(state!=null && isAbyss(state.level)
                 && LOGGED_FIRST_ABYSS_PACKET.compareAndSet(false,true)){
             int first=Math.max(0,Math.floorDiv(state.window.minY(),16)-state.firstSectionY);
             int end=Math.min(state.chunk.getSections().length,
@@ -119,7 +121,7 @@ public final class ClientVerticalSectionPool {
     }
 
     public static void beginBiomePacketRead(LevelChunk chunk){
-        if(!(chunk.getLevel() instanceof ClientLevel level) || level.getHeight()<=1_024){
+        if(!(chunk.getLevel() instanceof ClientLevel level) || !isAbyss(level)){
             BIOME_PACKET_READ.remove();return;
         }
         double fallbackY=level.getMaxY();
@@ -210,7 +212,7 @@ public final class ClientVerticalSectionPool {
 
     /** Existing shared entries must be detached before packet/biome data mutates them. */
     public static void detachForMutation(LevelChunk chunk) {
-        if (!(chunk.getLevel() instanceof ClientLevel level) || level.getHeight() <= 512) return;
+        if (!(chunk.getLevel() instanceof ClientLevel level) || !isAbyss(level)) return;
         var sections = chunk.getSections();
         for (int i = 0; i < sections.length; i++) {
             if (isShared(sections[i])) sections[i] = detachedSection(level,sections[i]);
@@ -218,7 +220,7 @@ public final class ClientVerticalSectionPool {
     }
 
     public static void detachSectionForMutation(LevelChunk chunk, int sectionIndex) {
-        if (!(chunk.getLevel() instanceof ClientLevel level) || level.getHeight() <= 512) return;
+        if (!(chunk.getLevel() instanceof ClientLevel level) || !isAbyss(level)) return;
         var sections = chunk.getSections();
         if (sectionIndex >= 0 && sectionIndex < sections.length && isShared(sections[sectionIndex])) {
             sections[sectionIndex] = detachedSection(level,sections[sectionIndex]);
@@ -232,25 +234,12 @@ public final class ClientVerticalSectionPool {
 
     /** Compress only sections the server deliberately encoded as outside-window air. */
     public static void compactOutsideWindow(LevelChunk chunk) {
-        if (!(chunk.getLevel() instanceof ClientLevel level) || level.getHeight() <= 512) return;
+        if (!(chunk.getLevel() instanceof ClientLevel level) || !isAbyss(level)) return;
         var player = Minecraft.getInstance().player;
         if (player == null || player.level() != level) return;
         var window = windowFor(level,player.getY());
         var sections = chunk.getSections();
         int firstSectionY = chunk.getMinY() >> 4;
-        if(level.getHeight()<=1_024){
-            var templates=new java.util.ArrayList<LevelChunkSection>();
-            for(int index=0;index<sections.length;index++){
-                if(window.containsSection(firstSectionY+index) || !sections[index].hasOnlyAir())continue;
-                LevelChunkSection matching=null;
-                for(var template:templates){
-                    if(sameBiomePalette(sections[index],template)){matching=template;break;}
-                }
-                if(matching==null){matching=sections[index];templates.add(matching);markShared(matching);}
-                else sections[index]=matching;
-            }
-            return;
-        }
         var sharedEmpty = sharedEmpty(level);
         for (int index = 0; index < sections.length; index++) {
             if (!window.containsSection(firstSectionY + index) && sections[index].hasOnlyAir()) {
@@ -259,12 +248,4 @@ public final class ClientVerticalSectionPool {
         }
     }
 
-    private static boolean sameBiomePalette(LevelChunkSection first,LevelChunkSection second){
-        for(int y=0;y<4;y++)for(int z=0;z<4;z++)for(int x=0;x<4;x++){
-            if(!first.getNoiseBiome(x,y,z).equals(second.getNoiseBiome(x,y,z)))return false;
-        }
-        return true;
-    }
-
-    private static synchronized void markShared(LevelChunkSection section){SHARED.add(section);}
 }

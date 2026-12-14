@@ -1,6 +1,7 @@
 package de.funnymod.mixin;
 
 import de.funnymod.abyss.AbyssRenderDistanceProfile;
+import de.funnymod.abyss.AbyssClientProjection;
 import net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ChunkTrackingView;
@@ -48,6 +49,6 @@ abstract class AbyssChunkMapViewDistanceMixin {
     }
 
     private boolean funnymod$isAbyss() {
-        return level.getHeight() > 1_024;
+        return AbyssClientProjection.isAbyssLevel(level);
     }
 }

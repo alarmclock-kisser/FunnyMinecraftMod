@@ -1,5 +1,6 @@
 package de.funnymod.client.mixin;
 
+import de.funnymod.abyss.AbyssClientProjection;
 import de.funnymod.chunk.VerticalChunkStreaming;
 import de.funnymod.chunk.VerticalSectionRing;
 import de.funnymod.abyss.AbyssRenderDistanceProfile;
@@ -36,27 +37,27 @@ abstract class CompactVerticalViewAreaMixin {
     @Unique private int funnymod$minSectionY;
     @Unique private int funnymod$sectionOffsetY;
 
+    @Unique
+    private boolean funnymod$isAbyss(){return AbyssClientProjection.isAbyssLevel(level);}
+
     /** @author FunnyMod @reason Extend Abyss rendering while keeping its vertical render grid sparse. */
     @Overwrite
     protected void setViewDistance(int distance) {
-        int effectiveDistance=level.getHeight()>1_024
-                ?AbyssRenderDistanceProfile.clientDistance(distance,true)
-                :distance;
+        boolean abyss=funnymod$isAbyss();
+        int effectiveDistance=abyss?AbyssRenderDistanceProfile.clientDistance(distance,true):distance;
         funnymod$sectionOffsetY=0;
         int horizontalSize=effectiveDistance*2+1;
         sectionGridSizeX=horizontalSize;
         sectionGridSizeZ=horizontalSize;
         viewDistance=effectiveDistance;
-        if(level.getHeight()<=512){
+        if(!abyss){
             sectionGridSizeY=level.getSectionsCount();
             funnymod$minSectionY=level.getMinSectionY();
         }else{
             sectionGridSizeY=streamedSectionCount(level);
             // Reserve a render section for the camera itself. In Abyss the
             // player's eyes can be above the dimension's last block section.
-            double initialY=level.getHeight()>1_024
-                    ?level.getMaxY()+1.0
-                    :level.getMinY()+level.getHeight()/2.0;
+            double initialY=level.getMaxY()+1.0;
             var player=net.minecraft.client.Minecraft.getInstance().player;
             if(player!=null && player.level()==level)initialY=player.getY();
             funnymod$minSectionY=desiredMinSectionY(initialY);
@@ -78,7 +79,7 @@ abstract class CompactVerticalViewAreaMixin {
             long node=SectionPos.asLong(x,worldY,z);
             sections[index]=dispatcher.new RenderSection(index,node);
         }
-        if(level.getHeight()>1_024 && !funnymod$loggedRenderGrid){
+        if(funnymod$isAbyss() && !funnymod$loggedRenderGrid){
             funnymod$loggedRenderGrid=true;
             FUNNYMOD_LOGGER.info("Tall-dimension render grid: {}x{}x{} = {} sections, Y {}..{}, horizontal distance {} chunks",
                     sectionGridSizeX,sectionGridSizeY,sectionGridSizeZ,total,
@@ -89,7 +90,7 @@ abstract class CompactVerticalViewAreaMixin {
     /** @author FunnyMod @reason Recycle overlapping render rows as the vertical window slides. */
     @Overwrite
     public void repositionCamera(SectionPos camera) {
-        int nextMin=level.getHeight()>512
+        int nextMin=funnymod$isAbyss()
                 ?desiredMinSectionY(camera.y()*16.0+8.0)
                 :level.getMinSectionY();
         int sectionShift=nextMin-funnymod$minSectionY;
@@ -118,7 +119,7 @@ abstract class CompactVerticalViewAreaMixin {
         }
         cameraSectionPos=camera;
         levelRenderer.getSectionOcclusionGraph().invalidate();
-        if(level.getHeight()>1_024 && !funnymod$loggedCameraMapping){
+        if(funnymod$isAbyss() && !funnymod$loggedCameraMapping){
             funnymod$loggedCameraMapping=true;
             int cameraYIndex=camera.y()-funnymod$minSectionY;
             boolean cameraIncluded=cameraYIndex>=0 && cameraYIndex<sectionGridSizeY;
@@ -175,7 +176,7 @@ abstract class CompactVerticalViewAreaMixin {
 
     @Unique
     private static int streamedSectionCount(Level level) {
-        if(level.getHeight()<=1_024)return 40; // 640-block Skylands render window
+        if(!AbyssClientProjection.isAbyssLevel(level))return level.getSectionsCount();
         return (VerticalChunkStreaming.WINDOW_BELOW_BLOCKS
                 +VerticalChunkStreaming.WINDOW_ABOVE_BLOCKS)/16+1;
     }

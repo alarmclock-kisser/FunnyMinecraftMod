@@ -31,8 +31,14 @@ public final class AbyssClientProjection {
     private AbyssClientProjection() {}
 
     public static boolean isAbyssLevel(Level level) {
-        return level instanceof ServerLevel serverLevel
-                && serverLevel.getChunkSource().getGenerator() instanceof AbyssChunkGenerator;
+        if (level instanceof ServerLevel serverLevel) {
+            return serverLevel.getChunkSource().getGenerator() instanceof AbyssChunkGenerator;
+        }
+        int minY = level.getMinY();
+        if (minY != AbyssChunkGenerator.WORLD_MIN_Y && minY != CLIENT_MIN_Y) return false;
+        return level.dimensionTypeRegistration().unwrapKey()
+                .map(key -> key.identifier().equals(FunnyMod.id("abyss")))
+                .orElse(false);
     }
 
     public static boolean containsY(int y) {

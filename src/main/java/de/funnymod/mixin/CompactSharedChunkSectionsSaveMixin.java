@@ -1,7 +1,7 @@
 package de.funnymod.mixin;
 
 import de.funnymod.abyss.AbyssChunkSectionPool;
-import de.funnymod.skyblock.world.SkylandsAirSectionPool;
+import de.funnymod.abyss.AbyssClientProjection;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.storage.SerializableChunkData;
@@ -26,18 +26,18 @@ abstract class CompactSharedChunkSectionsSaveMixin {
     @Inject(method="copyOf",at=@At("HEAD"))
     private static void funnymod$beginSectionSnapshot(ServerLevel level,ChunkAccess chunk,
             CallbackInfoReturnable<SerializableChunkData> cir){
-        SAVE_COPIES.set(new IdentityHashMap<>());
+        if(AbyssClientProjection.isAbyssLevel(level))SAVE_COPIES.set(new IdentityHashMap<>());
+        else SAVE_COPIES.remove();
     }
 
     @Redirect(method="copyOf",at=@At(value="INVOKE",target=
             "Lnet/minecraft/world/level/chunk/LevelChunkSection;copy()Lnet/minecraft/world/level/chunk/LevelChunkSection;"))
     private static LevelChunkSection funnymod$copySharedAirOnceForSave(LevelChunkSection section){
+        var copies=SAVE_COPIES.get();
+        if(copies==null)return section.copy();
         // These are never-generated Abyss sections. Their default air/default biome
         // state is reconstructed when the chunk is read; do not touch the shared palettes.
         if(AbyssChunkSectionPool.isShared(section))return null;
-        if(!SkylandsAirSectionPool.isShared(section))return section.copy();
-        var copies=SAVE_COPIES.get();
-        if(copies==null){synchronized(section){return section.copy();}}
         return copies.computeIfAbsent(section,key->{
             // Abyss intentionally shares one air section across chunks, while
             // chunk snapshots may be prepared concurrently on IO workers.
@@ -49,6 +49,7 @@ abstract class CompactSharedChunkSectionsSaveMixin {
             "Ljava/util/List;add(Ljava/lang/Object;)Z",ordinal=0))
     private static boolean funnymod$omitSectionsWithoutData(List<SerializableChunkData.SectionData> sections,
                                                              Object value){
+        if(SAVE_COPIES.get()==null)return sections.add((SerializableChunkData.SectionData)value);
         var section=(SerializableChunkData.SectionData)value;
         if(section.chunkSection()==null && section.blockLight()==null && section.skyLight()==null){
             return true;
