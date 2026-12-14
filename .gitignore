@@ -38,6 +38,7 @@ run/
 # logs
 *.log
 *.log.gz
+logs/
 
 # java
 

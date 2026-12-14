@@ -31,11 +31,13 @@ public final class AbyssClientProjection {
     private AbyssClientProjection() {}
 
     public static boolean isAbyssLevel(Level level) {
-        if (level instanceof ServerLevel serverLevel) {
-            return serverLevel.getChunkSource().getGenerator() instanceof AbyssChunkGenerator;
-        }
         int minY = level.getMinY();
         if (minY != AbyssChunkGenerator.WORLD_MIN_Y && minY != CLIENT_MIN_Y) return false;
+        if (level instanceof ServerLevel serverLevel) {
+            var chunkSource = serverLevel.getChunkSource();
+            return chunkSource != null
+                    && chunkSource.getGenerator() instanceof AbyssChunkGenerator;
+        }
         return level.dimensionTypeRegistration().unwrapKey()
                 .map(key -> key.identifier().equals(FunnyMod.id("abyss")))
                 .orElse(false);
