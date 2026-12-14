@@ -38,8 +38,15 @@ final class LandmassBiomeAssigner {
             }
         }
 
+        // A plain (bestX + 3*bestZ) fold makes neighbouring cells advance by
+        // nearly the same amount, so an entire neighbourhood tends to land on
+        // the same few sequence entries (e.g. grassy ones). Hash the cell
+        // coordinates instead so adjacent regions pick unrelated entries.
+        long cell = mix(((long) bestX * 0x9E3779B97F4A7C15L)
+                ^ ((long) bestZ * 0xC2B2AE3D27D4EB4FL));
         int seedOffset = (int) Long.remainderUnsigned(mix(seed), sequenceSize);
-        return Math.floorMod((long) bestX + 3L * bestZ + seedOffset, sequenceSize);
+        return Math.floorMod((int) Long.remainderUnsigned(cell, sequenceSize) + seedOffset,
+                sequenceSize);
     }
 
     private static double jitter(int cellX, int cellZ, long seed, long salt) {

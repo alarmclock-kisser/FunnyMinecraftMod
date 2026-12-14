@@ -48,6 +48,11 @@ public final class GrapplingHook extends SimplePolymerItem {
     private static final double FULL_SPEED = 4.8;
     private static final double GRAVITY = 0.06;
     private static final double MAX_ROPE_LENGTH = 1152.0;
+    // Pull phase limits, kept separate from the flight rope so a distant hit
+    // still completes its pull instead of cancelling instantly.
+    private static final double MAX_PULL_DISTANCE = 1440.0;
+    private static final int MAX_PULL_TICKS = 800;
+    private static final int STUCK_RELEASE_TICKS = 160;
     private static final double MAX_PULL_SPEED = 3.0;
     private static final double PULL_ACCELERATION = 0.45;
     private static final int MAX_HOOK_TICKS = 1200;
@@ -240,7 +245,7 @@ public final class GrapplingHook extends SimplePolymerItem {
             if (!hook.world.hasChunkAt(hook.anchor) || hook.world.getBlockState(hook.anchor).getCollisionShape(hook.world, hook.anchor).isEmpty()) return false;
             Vec3 eye = player.getEyePosition();
             double distance = eye.distanceTo(hook.position);
-            if (distance > MAX_ROPE_LENGTH + 4) return false;
+            if (distance > MAX_PULL_DISTANCE) return false;
             // Release if another block cuts the rope, even while waiting to pull.
             if (hook.world.clip(new ClipContext(eye, hook.position, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.BLOCK) return false;
             if (hook.pulling) {
@@ -250,10 +255,10 @@ public final class GrapplingHook extends SimplePolymerItem {
                     player.resetFallDistance();
                     return false;
                 }
-                if (++hook.pullTicks > 400) return false;
+                if (++hook.pullTicks > MAX_PULL_TICKS) return false;
                 hook.stuckTicks = distance >= hook.lastDistance - 0.02 ? hook.stuckTicks + 1 : 0;
                 hook.lastDistance = distance;
-                if (hook.stuckTicks > 60) return false;
+                if (hook.stuckTicks > STUCK_RELEASE_TICKS) return false;
 
                 // Steer the velocity toward the anchor while damping sideways
                 // momentum. A fixed pull vector kept accumulating speed and
@@ -263,7 +268,10 @@ public final class GrapplingHook extends SimplePolymerItem {
                 double currentToward = current.dot(direction);
                 Vec3 lateral = current.subtract(direction.scale(currentToward)).scale(0.18);
                 if (lateral.length() > 0.25) lateral = lateral.normalize().scale(0.25);
-                double targetSpeed = Math.min(MAX_PULL_SPEED, Math.max(0.35, distance * 0.22));
+                // Long pulls scale the cap with distance so a 200+ block
+                // target still converges instead of orbiting or stalling.
+                double distanceCap = Math.max(MAX_PULL_SPEED, Math.min(6.0, distance * 0.04));
+                double targetSpeed = Math.min(distanceCap, Math.max(0.35, distance * 0.22));
                 double speed = Math.clamp(currentToward + PULL_ACCELERATION, 0.0, targetSpeed);
                 Vec3 vel = direction.scale(speed).add(lateral);
                 player.setDeltaMovement(vel);

@@ -23,6 +23,31 @@ class SkylandsBiomeAssignmentTest {
     }
 
     @Test
+    void adjacentRegionsUseUnrelatedPaletteEntries() {
+        // Regression: the old (bestX + 3*bestZ) fold made neighbouring cells
+        // resolve to the same few sequence entries, producing large
+        // grass-only bands. Adjacent cells should now pick unrelated entries.
+        int sequenceSize = 40;
+        long seed = 8156001066094205040L;
+        java.util.List<Integer> neighborDeltas = new java.util.ArrayList<>();
+        for (int cx = -10; cx <= 10; cx++) {
+            for (int cz = -10; cz <= 10; cz++) {
+                int base = LandmassBiomeAssigner.biomeIndexAt(
+                        cx * 128 + 64, cz * 128 + 64, 8, sequenceSize, seed);
+                int east = LandmassBiomeAssigner.biomeIndexAt(
+                        (cx + 1) * 128 + 64, cz * 128 + 64, 8, sequenceSize, seed);
+                int south = LandmassBiomeAssigner.biomeIndexAt(
+                        cx * 128 + 64, (cz + 1) * 128 + 64, 8, sequenceSize, seed);
+                if (base != east) neighborDeltas.add(east - base);
+                if (base != south) neighborDeltas.add(south - base);
+            }
+        }
+        java.util.Set<Integer> distinct = new java.util.HashSet<>(neighborDeltas);
+        assertTrue(distinct.size() >= 10,
+                "Neighbouring cells should shift by many different offsets; got " + distinct.size());
+    }
+
+    @Test
     void nearbyBiomeRegionsUseManyDistinctPaletteEntries() {
         var indices = new HashSet<Integer>();
         for (int x = 0; x < 6; x++) {
