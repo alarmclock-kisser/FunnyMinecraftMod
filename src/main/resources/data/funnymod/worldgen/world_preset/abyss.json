@@ -18,7 +18,10 @@
           "layer_transition_width": 32.0,
           "surface_noise": 0.3,
           "cave_density": 0.15,
-          "enable_structures": false,
+          "ledge_reach": 128,
+          "ledge_thickness": 32,
+          "ledge_connectivity": 0.65,
+          "enable_structures": true,
           "enable_mobs": true,
           "ocean_islands": {
             "enabled": false,

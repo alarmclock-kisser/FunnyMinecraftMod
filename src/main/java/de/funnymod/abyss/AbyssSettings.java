@@ -21,6 +21,9 @@ public record AbyssSettings(
         double layerTransitionWidth,
         double surfaceNoise,
         double caveDensity,
+        int ledgeReach,
+        int ledgeThickness,
+        double ledgeConnectivity,
         boolean enableStructures,
         boolean enableMobs,
         OceanIslandSettings oceanIslands
@@ -36,7 +39,10 @@ public record AbyssSettings(
             32.0,     // Übergangsbreite zwischen Ebenen
             0.3,      // Oberflächen-Rauschen
             0.15,     // Höhlen-Dichte
-            false,    // Vanilla-Features über tausende Sections wären sehr teuer
+            128,      // Maximale Ausladung der Grasbänke in den Schacht
+            32,       // Vertikale Dicke der Grasbänke
+            0.65,     // Verbundenheit der Grasbank-Patches
+            true,     // Vanilla-Struktursets plus eigene Untergrundressourcen
             true,     // Mobs aktiv
             OceanIslandSettings.DEFAULT
     );
@@ -70,6 +76,15 @@ public record AbyssSettings(
                     Codec.doubleRange(0.0, 0.5)
                             .optionalFieldOf("cave_density", DEFAULT.caveDensity)
                             .forGetter(AbyssSettings::caveDensity),
+                    Codec.intRange(32, 256)
+                            .optionalFieldOf("ledge_reach", DEFAULT.ledgeReach)
+                            .forGetter(AbyssSettings::ledgeReach),
+                    Codec.intRange(8, 64)
+                            .optionalFieldOf("ledge_thickness", DEFAULT.ledgeThickness)
+                            .forGetter(AbyssSettings::ledgeThickness),
+                    Codec.doubleRange(0.0, 1.0)
+                            .optionalFieldOf("ledge_connectivity", DEFAULT.ledgeConnectivity)
+                            .forGetter(AbyssSettings::ledgeConnectivity),
                     Codec.BOOL
                             .optionalFieldOf("enable_structures", DEFAULT.enableStructures)
                             .forGetter(AbyssSettings::enableStructures),
@@ -90,6 +105,9 @@ public record AbyssSettings(
         layerTransitionWidth = Mth.clamp(layerTransitionWidth, 5.0, 200.0);
         surfaceNoise = Mth.clamp(surfaceNoise, 0.0, 1.0);
         caveDensity = Mth.clamp(caveDensity, 0.0, 0.5);
+        ledgeReach = Mth.clamp(ledgeReach, 32, 256);
+        ledgeThickness = Mth.clamp(ledgeThickness, 8, 64);
+        ledgeConnectivity = Mth.clamp(ledgeConnectivity, 0.0, 1.0);
         oceanIslands = oceanIslands == null ? OceanIslandSettings.DEFAULT : oceanIslands;
     }
 

@@ -51,6 +51,31 @@ final class AbyssTerrainProfile {
         return base + macro * macroAmplitude + detail * detailAmplitude + ridge * ridgeAmplitude;
     }
 
+    static double ledgePatchSignal(double fine, double broad, double connectivity) {
+        return clamp(lerp(fine, broad, connectivity), -1.0, 1.0);
+    }
+
+    static double ledgeActivationThreshold(double connectivity) {
+        return lerp(0.12, -0.18, connectivity);
+    }
+
+    static int ledgeReach(int configuredReach, double patchSignal, double connectivity) {
+        double connected = clamp(connectivity, 0.0, 1.0);
+        double threshold = ledgeActivationThreshold(connected);
+        if (patchSignal < threshold) return 0;
+        double strength = clamp((patchSignal - threshold) / (1.0 - threshold), 0.0, 1.0);
+        double minimumReach = configuredReach * (0.55 + 0.20 * connected);
+        return (int) Math.round(lerp(minimumReach, configuredReach, strength));
+    }
+
+    static int capLedgeReach(int requestedReach, double openingRadius) {
+        return Math.min(requestedReach, Math.max(0, (int) Math.floor(openingRadius * 0.45)));
+    }
+
+    static double caveThreshold(double caveDensity) {
+        return 0.55 - clamp(caveDensity, 0.0, 0.5) * 0.8;
+    }
+
     static double lerp(double from, double to, double progress) {
         return from + (to - from) * clamp(progress, 0.0, 1.0);
     }

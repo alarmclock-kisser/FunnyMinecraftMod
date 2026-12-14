@@ -1,6 +1,8 @@
 package de.funnymod.client.mixin;
 
 import de.funnymod.chunk.VerticalChunkStreaming;
+import de.funnymod.chunk.VerticalSectionRing;
+import de.funnymod.abyss.AbyssRenderDistanceProfile;
 import de.funnymod.client.ClientVerticalSectionPool;
 import de.funnymod.logging.FunnyModLogger;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -32,14 +34,19 @@ abstract class CompactVerticalViewAreaMixin {
     @Shadow public SectionRenderDispatcher.RenderSection[] sections;
 
     @Unique private int funnymod$minSectionY;
+    @Unique private int funnymod$sectionOffsetY;
 
-    /** @author FunnyMod @reason Keep horizontal view distance while making the vertical render grid sparse. */
+    /** @author FunnyMod @reason Extend Abyss rendering while keeping its vertical render grid sparse. */
     @Overwrite
     protected void setViewDistance(int distance) {
-        int horizontalSize=distance*2+1;
+        int effectiveDistance=level.getHeight()>1_024
+                ?AbyssRenderDistanceProfile.clientDistance(distance,true)
+                :distance;
+        funnymod$sectionOffsetY=0;
+        int horizontalSize=effectiveDistance*2+1;
         sectionGridSizeX=horizontalSize;
         sectionGridSizeZ=horizontalSize;
-        viewDistance=distance;
+        viewDistance=effectiveDistance;
         if(level.getHeight()<=512){
             sectionGridSizeY=level.getSectionsCount();
             funnymod$minSectionY=level.getMinSectionY();
@@ -62,6 +69,7 @@ abstract class CompactVerticalViewAreaMixin {
         if(!net.minecraft.client.Minecraft.getInstance().isSameThread()){
             throw new IllegalStateException("Trying to create cloud-chunk sections off-thread");
         }
+        funnymod$sectionOffsetY=0;
         int total=sectionGridSizeX*sectionGridSizeY*sectionGridSizeZ;
         sections=new SectionRenderDispatcher.RenderSection[total];
         for(int x=0;x<sectionGridSizeX;x++)for(int y=0;y<sectionGridSizeY;y++)for(int z=0;z<sectionGridSizeZ;z++){
@@ -72,18 +80,23 @@ abstract class CompactVerticalViewAreaMixin {
         }
         if(level.getHeight()>1_024 && !funnymod$loggedRenderGrid){
             funnymod$loggedRenderGrid=true;
-            FUNNYMOD_LOGGER.info("Tall-dimension render grid: {}x{}x{} = {} sections, Y {}..{} (horizontal distance unchanged)",
+            FUNNYMOD_LOGGER.info("Tall-dimension render grid: {}x{}x{} = {} sections, Y {}..{}, horizontal distance {} chunks",
                     sectionGridSizeX,sectionGridSizeY,sectionGridSizeZ,total,
-                    funnymod$minSectionY,funnymod$minSectionY+sectionGridSizeY-1);
+                    funnymod$minSectionY,funnymod$minSectionY+sectionGridSizeY-1,viewDistance);
         }
     }
 
-    /** @author FunnyMod @reason Slide the small vertical render grid as the player descends. */
+    /** @author FunnyMod @reason Recycle overlapping render rows as the vertical window slides. */
     @Overwrite
     public void repositionCamera(SectionPos camera) {
         int nextMin=level.getHeight()>512
                 ?desiredMinSectionY(camera.y()*16.0+8.0)
                 :level.getMinSectionY();
+        int sectionShift=nextMin-funnymod$minSectionY;
+        if(sectionGridSizeY>0 && sectionShift!=0){
+            funnymod$sectionOffsetY=VerticalSectionRing.nextOffset(
+                    funnymod$sectionOffsetY,sectionShift,sectionGridSizeY);
+        }
         funnymod$minSectionY=nextMin;
 
         for(int x=0;x<sectionGridSizeX;x++){
@@ -92,9 +105,11 @@ abstract class CompactVerticalViewAreaMixin {
             for(int z=0;z<sectionGridSizeZ;z++){
                 int baseZ=camera.z()-viewDistance;
                 int gridZ=baseZ+Math.floorMod(z-baseZ,sectionGridSizeZ);
-                for(int y=0;y<sectionGridSizeY;y++){
-                    int worldY=funnymod$minSectionY+y;
-                    int index=(z*sectionGridSizeY+y)*sectionGridSizeX+x;
+                for(int physicalY=0;physicalY<sectionGridSizeY;physicalY++){
+                    int logicalY=VerticalSectionRing.logicalIndex(
+                            physicalY,funnymod$sectionOffsetY,sectionGridSizeY);
+                    int worldY=funnymod$minSectionY+logicalY;
+                    int index=(z*sectionGridSizeY+physicalY)*sectionGridSizeX+x;
                     var section=sections[index];
                     long node=SectionPos.asLong(gridX,worldY,gridZ);
                     if(section.getSectionNode()!=node)section.setSectionNode(node);
@@ -109,9 +124,11 @@ abstract class CompactVerticalViewAreaMixin {
             boolean cameraIncluded=cameraYIndex>=0 && cameraYIndex<sectionGridSizeY;
             long cameraNode=0L;
             if(cameraIncluded){
+                int physicalY=VerticalSectionRing.physicalIndex(
+                        cameraYIndex,funnymod$sectionOffsetY,sectionGridSizeY);
                 int xIndex=Math.floorMod(camera.x(),sectionGridSizeX);
                 int zIndex=Math.floorMod(camera.z(),sectionGridSizeZ);
-                int index=(zIndex*sectionGridSizeY+cameraYIndex)*sectionGridSizeX+xIndex;
+                int index=(zIndex*sectionGridSizeY+physicalY)*sectionGridSizeX+xIndex;
                 cameraNode=sections[index].getSectionNode();
             }
             FunnyModLogger.logChunkLoad("ABYSS_RENDER",camera.x(),camera.z(),String.format(
@@ -129,9 +146,10 @@ abstract class CompactVerticalViewAreaMixin {
     private SectionRenderDispatcher.RenderSection getRenderSection(int x,int y,int z) {
         if(!containsSection(x,y,z))return null;
         int yIndex=y-funnymod$minSectionY;
+        int physicalY=VerticalSectionRing.physicalIndex(yIndex,funnymod$sectionOffsetY,sectionGridSizeY);
         int xIndex=Math.floorMod(x,sectionGridSizeX);
         int zIndex=Math.floorMod(z,sectionGridSizeZ);
-        return sections[(zIndex*sectionGridSizeY+yIndex)*sectionGridSizeX+xIndex];
+        return sections[(zIndex*sectionGridSizeY+physicalY)*sectionGridSizeX+xIndex];
     }
 
     /** @author FunnyMod @reason Sections outside the streamed Y window have no render object. */

@@ -35,14 +35,21 @@ dem Spawn), Oberfläche bei Y=15.
 - **WorldBorder** 64.000 Blöcke Durchmesser um den Ursprung; außerhalb der Hauptinsel
   (Radius aus `island_radius`) nur Ozean bis zur Border.
 - **Clients müssen die Mod installiert haben.**
-- **Vertikales Streaming** (`VerticalChunkStreaming`): Vanilla-Chunktracker bleibt horizontal;
-  zusätzlich wird pro Spieler ein **896 Blöcke hohes Fenster** (512 unter, 384 über der Kamera)
-  gestreamt und rollt in 64-Blöcke-Schritten, 20 Chunk-Resends/Tick. Nur Fenster-Sections werden
+- **Chunk-Streaming** (`VerticalChunkStreaming`): Das Abyss-Fenster bleibt 896 Blöcke hoch
+  (512 unter, 384 über der Kamera) und rollt in 64-Blöcke-Schritten. Bei 32 Chunks in den
+  Videooptionen wird die horizontale Abyss-Sichtweite auf 40 Chunks erweitert; Server-Tracking,
+  Client-Chunkcache, Render-Grid und Octree werden gemeinsam angepasst. Andere Dimensionen und
+  niedrigere gewählte Sichtweiten bleiben unverändert. Multiplayer-Server dürfen weiterhin
+  begrenzen. Vertikale Resends laufen durch den normalen, gedrosselten Vanilla-Chunk-Sender
+  (inklusive Mod-Kontext), statt Pakete direkt auf dem Server-Tick zu serialisieren. Bereits
+  verarbeitete Luft-Sections werden über kompakte Section-Ranges gemerkt und nicht pro Roll erneut
+  generiert. Sehr ausführliche Per-Chunk-Logs sind standardmäßig aus. Nur Fenster-Sections werden
   gesendet/generiert; alles andere ist geteilte Luft (Client- und Server-Pool). Das Paket nutzt
   ein kompaktes Format mit Y-Header (`FVM1`), der Client dekodiert fensterbezogen.
 - **Render-Grid**: Nur 57 Sections Höhe werden als Renderobjekte angelegt und schieben sich
   mit der Kamera. Wichtig: Der Vanilla-Octree wurde auf die Fenster-Unterkante umbasiert
   (sonst läge er bei Y=−20.000 und fände nie eine sichtbare Section — war der Sichtbarkeits-Bug).
+  Bei maximaler Sichtweite sind das 81×81×57 ≈ 374.000 Render-Sections.
 - **Lazy-Generierung**: Beim Chunk-Aufbau teilen sich alle unmaterialisierten Sections eine
   unveränderte Luft-Section. Terrain wird fensterweise materialisiert; ein persistentes
   Attachment (`abyss_generated_sections`) schützt Spieler-/Strukturänderungen. Legacy-Chunks
@@ -69,7 +76,8 @@ dem Spawn), Oberfläche bei Y=15.
   begrenzt auf 8–18 % von `base_radius` und zusätzlich auf den freien Platz bis zur Inselküste.
   Die Grundform bleibt deshalb durchgehend begehbare Landschaft statt eines übergroßen Rohres.
 - **Felswand**: durchgehendes Band an der (verbogenen) Öffnung, Dicke = `wall_thickness`
-  (8–256), wellige Außenkante, mit Höhlen-Pockets aus Ridge-Noise × `cave_density`. Die Wand
+  (8–256), wellige Außenkante, mit zusammenhängenden 3D-Hohlräumen aus Ridge-/Detail-Noise ×
+  `cave_density`. Die Wand
   folgt der Öffnung entlang der Höhe in kurzen Profilabschnitten. In der ersten Ebene verbreitert
   sie sich oben um dieselbe Breite wie der Kraterhang und läuft bis zum Ebenenboden auf die
   konfigurierte Wandstärke aus — so hängt kein gleich breites Rohr an der Landschaft. Der flache
@@ -77,14 +85,24 @@ dem Spawn), Oberfläche bei Y=15.
   von der Wand abgeschnitten wird. Die Tiefenschicht
   unter der Inseloberfläche ist ebenfalls durchhöhlt → Höhlensysteme mit Mündern in der Schachtwand.
   Drei seedfeste **Rim-Streams** (schmale Wasserfälle) stürzen an der Kraterrandwand hinab.
-- **Grasbänke (Schicht 1)**: mehrere begrünte Vorsprünge/Hänge in den Schacht hinein
-  (Noise-Flecken, Grasdecke + Erdreich), statt einer glatten Trichterwand.
+- **Untergrund**: natürliche, deterministische Erzadern aus Kohle, Kupfer, Eisen, Gold, Lapislazuli,
+  Redstone, Diamant und selten Smaragd werden in den Fels eingelagert; die Erz-Auswahl verschiebt
+  sich mit der Tiefe und verwendet passende Stein-/Tiefenschiefer-Varianten. Die Erzadern und
+  Hohlräume werden auch beim späteren vertikalen Materialisieren neuer Sections gesetzt.
+- **Grasbänke (Schichten 1–2)**: vier Höhen je Schicht; Noise-Flecken formen begrünte
+  Landzungen, die vom Felsrand in den Schacht auslaufen. Neue Optionen:
+  `ledge_reach` (32–256, Standard 128), `ledge_thickness` (8–64, Standard 32) und
+  `ledge_connectivity` (0–1, Standard 0,65). Der Verbindungswert mischt kleine Einzel-Patches
+  zu breiteren, längeren Flächen; dieselben Profile werden für Chunk- und Höhenabfragen genutzt.
 - **Layer-Shelves**: Am Boden jeder Schicht ein breiter Absatz (256 Blöcke) mit glatter
   Noise-Uferlinie (`layer_transition_width × surface_noise` als Amplitude).
 - **Verbotener Wald** (Schicht 2): Riesige lilienpad-artige Blattscheiben auf Stielen spannen
   den Schacht in der oberen Schichtenhälfte (zellbasiert, mit Amagiri-Sprossen; der freie Fall
   endet im Laub). Riesenbäume auf den Wandvorsprüngen, Riesenpilze auf dem Shelf. Im tiefen
-  Band (Inverted Forest): **umgekehrte Plattformen** (Wiki-Canon: „upside-down platforms",
+  Band werden keine künstlichen Dirt-Ringe unter den Blattkronen gesetzt; kurze tragende
+  Aststränge und persistente Blätter verhindern das Verwelken. Die Lilienstiele sind begrenzt,
+  statt bis fast zum Ebenenboden durchzulaufen. Im tiefen Band (Inverted Forest) hängen
+  **umgekehrte Plattformen** (Wiki-Canon: „upside-down platforms",
   Wasser fließt aufwärts) hängen an Wurzelsträngen unter Shelf und Vorsprüngen.
   Seeker Camp am Giant Porta Tree (seedabhängiger Winkel auf dem Shelf) und Heaven's
   Waterfall an der Schichtgrenze.
@@ -92,7 +110,7 @@ dem Spawn), Oberfläche bei Y=15.
   (kein Eigenbau-Stadtring), Riesenpilze + versteinerte Bäume auf der Oberfläche, Hängemoos +
   Vogelnester an den Grasvorsprüngen. Vanilla-Strukturen werden wiederverwendet, wo sie passen
   (u. a. Ancient Cities tief unten, Ozeanmonumente im Meer, Minenschächte, Ruinenportale).
-- **Nebel**: in der Abyss-Dimension wird der Distanznebel bei ca. 320 Blöcken an der Oberfläche,
+- **Nebel**: in der Abyss-Dimension wird der Distanznebel bei ca. 400 Blöcken an der Oberfläche,
   192 in den oberen Ebenen und 128 tiefer im Schacht voll sichtbar. Er verwendet die
   Dimensions-Nebelfarbe; Flüssigkeits- und Spezialnebel bleiben Vanilla.
 - **Goblets & Ruinen** (Schichten 4/6): konkave Goblet-Schalen auf Stielen mit Wasserfüllung
@@ -116,7 +134,11 @@ dem Spawn), Oberfläche bei Y=15.
 | Übergangsbreite (`layer_transition_width`) | 5–200 | Shelf-Ufer-Rauigkeit × Surface-Noise |
 | Surface Roughness (`surface_noise`) | 0–1 | Inselrelief, Krater-Verbiegung, Shelf-Welligkeit |
 | Cave Density (`cave_density`) | 0–0,5 | Höhlen-Pockets in der Felswand |
-| Strukturen / Force Field / Curse | an/aus | Vanilla-Strukturen & -Dekoration; spätere Gameplay-Systeme |
+| Grasbank-Ausladung (`ledge_reach`) | 32–256 | Reichweite der Landzungen in den Schacht (Standard 128) |
+| Grasbank-Dicke (`ledge_thickness`) | 8–64 | Vertikale Felsstärke der Landzungen (Standard 32) |
+| Verbindung (`ledge_connectivity`) | 0–1 | Von getrennten Patches bis zu langen, verbundenen Grasbänken (Standard 0,65) |
+| Strukturen (`enable_structures`) | an/aus, Standard an | Vanilla-Dörfer, Strongholds, Minenschächte, Ruinenportale, Ancient Cities, Trial Chambers u. a.; volle Biom-Dekoration bleibt aus Performancegründen aus |
+| Force Field / Curse | an/aus | spätere Gameplay-Systeme |
 | Ozeaninseln | an/aus + Anzahl/Abstand/Radien/Spacing | Nebeninseln im Ozean |
 
 Beispiel (aktueller Teststand Dr. A.): Tiefe 16.384, Schacht 384, Insel 1.536, Wand 48,
@@ -126,10 +148,9 @@ Transition 40, Roughness 35 %, Strukturen AN, 24 Nebeninseln (64–1.024, Abstan
 
 - **Bereits erkundete Chunks** behalten ihr Terrain. Generator-Änderungen wirken nur in neuen
   Chunks → am besten frisch erzeugen (Standard-Testworkflow).
-- **Horizontale Ferne**: Vanilla-View-Distance begrenzt geladene Chunks (z. B. 32 Chunks ≙
-  ~512 Blöcke). Die gegenüberliegende Schachtwand (Ø 768+) ist per Render-Distance nicht
-  sichtbar — das ist Vanilla-Verhalten, kein Abyss-Fenster-Problem. Der quadratische
-  Nebel-Übergang kommt vom Fog.
+- **Horizontale Ferne**: Der Abyss nutzt bei 32 eingestellten Chunks bis zu 40 Chunks (≈640
+  Blöcke); ein entfernter Multiplayer-Server kann diesen Radius weiterhin begrenzen. Die
+  zusätzliche Sichtweite kostet Render-Sections und Chunk-Generierung.
 - **Kein eigener Fog-Wand-Shader**: Minecraft-Nebel ist kugelförmig distanzbasiert; eine
   nur-vertikale Nebelwand würde die Inseloberfläche mit einnebeln. Stattdessen: großes Fenster
   (896) + schnelles Rolling, sodass ungeladene Bereiche kaum sichtbar werden.

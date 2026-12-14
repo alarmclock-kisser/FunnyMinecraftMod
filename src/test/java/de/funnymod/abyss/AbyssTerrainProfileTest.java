@@ -49,6 +49,22 @@ class AbyssTerrainProfileTest {
     }
 
     @Test
+    void ledgeReachAndConnectivityCanProduceShortOutcropsOrLongConnectedBanks() {
+        int reach = 128;
+        int isolatedReach = AbyssTerrainProfile.ledgeReach(reach, 0.0, 0.0);
+        int connectedReach = AbyssTerrainProfile.ledgeReach(reach, 0.0, 1.0);
+
+        assertEquals(0, isolatedReach, "a weak isolated patch should not create a ledge");
+        assertTrue(connectedReach >= 96, "connected patches should make substantial inward ledges");
+        assertEquals(reach, AbyssTerrainProfile.ledgeReach(reach, 1.0, 0.0));
+        assertEquals(0.6, AbyssTerrainProfile.ledgePatchSignal(0.6, -0.4, 0.0), 1.0e-9);
+        assertEquals(-0.4, AbyssTerrainProfile.ledgePatchSignal(0.6, -0.4, 1.0), 1.0e-9);
+        assertEquals(45, AbyssTerrainProfile.capLedgeReach(128, 100.0),
+                "opposing ledges must not fill a narrow shaft completely");
+        assertEquals(128, AbyssTerrainProfile.capLedgeReach(128, 500.0));
+    }
+
+    @Test
     void mountainReliefVariesWithoutHittingTheDimensionCeilingAtDefaultNoise() {
         double lowland = AbyssTerrainProfile.mountainHeight(15, 500, 0.85, -0.6, -0.5, 0.1);
         double peak = AbyssTerrainProfile.mountainHeight(15, 500, 0.85, 0.6, 0.5, 0.8);
@@ -57,6 +73,17 @@ class AbyssTerrainProfileTest {
         assertTrue(peak - lowland >= 60.0, "surface noise should produce visible hills and peaks");
         assertTrue(largeRadiusPeak < 223.0,
                 "the default noise level must not clamp large-radius terrain into a flat ceiling");
+    }
+
+    @Test
+    void caveDensityOpensMoreOfTheConnectedThreeDimensionalNoiseField() {
+        double sparse = AbyssTerrainProfile.caveThreshold(0.0);
+        double normal = AbyssTerrainProfile.caveThreshold(0.15);
+        double dense = AbyssTerrainProfile.caveThreshold(0.5);
+
+        assertTrue(sparse > normal);
+        assertTrue(normal > dense);
+        assertEquals(0.43, normal, 1.0e-9);
     }
 
     @Test
@@ -101,10 +128,12 @@ class AbyssTerrainProfileTest {
         var surface = AbyssFogProfile.range(12, 64.0);
         var upperLayers = AbyssFogProfile.range(24, -500.0);
         var deepShaft = AbyssFogProfile.range(24, -5_000.0);
+        var maxSurfaceView = AbyssFogProfile.range(32, 64.0);
 
         assertEquals(192.0f, surface.end(), 1.0e-6f);
         assertEquals(192.0f, upperLayers.end(), 1.0e-6f);
         assertEquals(128.0f, deepShaft.end(), 1.0e-6f);
+        assertEquals(400.0f, maxSurfaceView.end(), 1.0e-6f);
         assertTrue(surface.start() < surface.end());
         assertTrue(deepShaft.start() < deepShaft.end());
         assertEquals(48.0f, AbyssFogProfile.range(3, -5_000.0).end(), 1.0e-6f);

@@ -34,6 +34,9 @@ public final class AbyssSettingsScreen extends OptionsSubScreen {
     private int wallThickness;
     private double layerTransitionWidth;
     private double surfaceNoise;
+    private int ledgeReach;
+    private int ledgeThickness;
+    private double ledgeConnectivity;
     private final double caveDensity;
     private final boolean enableMobs;
     private boolean enableForceField;
@@ -56,6 +59,9 @@ public final class AbyssSettingsScreen extends OptionsSubScreen {
         this.wallThickness = settings.wallThickness();
         this.layerTransitionWidth = settings.layerTransitionWidth();
         this.surfaceNoise = settings.surfaceNoise();
+        this.ledgeReach = settings.ledgeReach();
+        this.ledgeThickness = settings.ledgeThickness();
+        this.ledgeConnectivity = settings.ledgeConnectivity();
         this.caveDensity = settings.caveDensity();
         this.enableMobs = settings.enableMobs();
         this.enableForceField = settings.enableForceField();
@@ -91,6 +97,16 @@ public final class AbyssSettingsScreen extends OptionsSubScreen {
                 AbyssSettingsScreen::blocks);
         addSlider("funnymod.abyss.option.surface_noise", 0, 1, 0.01,
                 surfaceNoise, DEFAULTS.surfaceNoise(), value -> surfaceNoise = value,
+                AbyssSettingsScreen::percent);
+        addHeader("funnymod.abyss.settings.ledges");
+        addSlider("funnymod.abyss.option.ledge_reach", 32, 256, 16,
+                ledgeReach, DEFAULTS.ledgeReach(), value -> ledgeReach = rounded(value),
+                AbyssSettingsScreen::blocks);
+        addSlider("funnymod.abyss.option.ledge_thickness", 8, 64, 4,
+                ledgeThickness, DEFAULTS.ledgeThickness(), value -> ledgeThickness = rounded(value),
+                AbyssSettingsScreen::blocks);
+        addSlider("funnymod.abyss.option.ledge_connectivity", 0, 1, 0.05,
+                ledgeConnectivity, DEFAULTS.ledgeConnectivity(), value -> ledgeConnectivity = value,
                 AbyssSettingsScreen::percent);
         addToggle("funnymod.abyss.option.structures", enableStructures, DEFAULTS.enableStructures(),
                 value -> enableStructures = value);
@@ -188,7 +204,8 @@ public final class AbyssSettingsScreen extends OptionsSubScreen {
                 oceanIslandMinDistance, oceanIslandMinRadius, oceanIslandMaxRadius, oceanIslandSpacing);
         AbyssSettings settings = new AbyssSettings(maxDepth, baseRadius, islandRadius, wallThickness,
                 enableForceField, enableCurse, layerTransitionWidth, surfaceNoise,
-                caveDensity, enableStructures, enableMobs, islands);
+                caveDensity, ledgeReach, ledgeThickness, ledgeConnectivity,
+                enableStructures, enableMobs, islands);
 
         parent.getUiState().updateDimensions((registryAccess, dimensions) -> {
             if (dimensions.overworld() instanceof AbyssChunkGenerator abyss) {

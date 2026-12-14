@@ -28,9 +28,7 @@ FunnyMinecraftMod_YYYY-MM-DD_HH-mm-ss.txt
 - ChunkGenerator createState() und alle Parameter
 - Noise-Generator Initialisierung
 - Ozeaninseln Platzierung
-- Chunk fillFromNoise() mit Timing
-- prepareChunkWindow() für verticales Streaming
-- Jede generierte Section wird geloggt
+- Detaillierte Chunk-/Section-Timings nur mit `-Dfunnymod.verboseChunkLogging=true`
 
 #### Skyblock Welt
 - Biome-Pool Initialisierung
@@ -47,10 +45,8 @@ FunnyMinecraftMod_YYYY-MM-DD_HH-mm-ss.txt
 - Performance-Metriken
 
 ### 3. Chunk-Loading
-- Jeder geladene Chunk wird geloggt mit Position
-- Chunk-Wechsel werden getrackt
-- Loading-Times werden gemessen
-- Für Abyss: Section-basiertes Logging
+- Chunk-Positionen und Section-Arbeit nur mit `-Dfunnymod.verboseChunkLogging=true`
+- Der Abyss-Render-Probe bleibt für wenige gezielte Sichtbarkeitsmessungen aktiv
 
 ### 4. Client-seitige Events
 - Verbindung zum Server
@@ -74,7 +70,12 @@ FunnyMinecraftMod_YYYY-MM-DD_HH-mm-ss.txt
 ## Verwendung
 
 ### Automatisch
-Das Logging startet automatisch beim Laden des Mods. Keine Konfiguration nötig.
+Wichtige Start-, Welt- und Fehlerereignisse werden automatisch geloggt. Das sehr ausführliche
+Chunk-/Debug-Logging ist standardmäßig deaktiviert, weil synchrones File-Flush pro Chunk die
+Server-Ticks beim Laden großer Sichtbereiche stark verlangsamen kann.
+
+Für eine gezielte Diagnose kann es mit dem JVM-Argument
+`-Dfunnymod.verboseChunkLogging=true` aktiviert werden.
 
 ### Manuelle Logging-Aufrufe
 
@@ -87,7 +88,7 @@ FunnyModLogger.log("Nachricht");
 // World-Generation Logging
 FunnyModLogger.logWorldGen("ABYSS", "Details...");
 
-// Chunk-Loading Logging
+// Chunk-Loading Logging (nur mit -Dfunnymod.verboseChunkLogging=true)
 FunnyModLogger.logChunkLoad("ABYSS", chunkX, chunkZ, "Details...");
 
 // Player-Position Logging
@@ -97,15 +98,14 @@ FunnyModLogger.logPlayer(player, "Position update");
 FunnyModLogger.error("Fehler aufgetreten");
 FunnyModLogger.logException("Exception occurred", exception);
 
-// Debug Logging (nur in Datei, nicht in Konsole)
+// Debug Logging (nur mit -Dfunnymod.verboseChunkLogging=true)
 FunnyModLogger.debug("Debug information");
 ```
 
 ## Performance-Hinweise
 
-- Das Logging ist optimiert und sollte die Performance minimal beeinflussen
+- Per-Chunk-Logging ist standardmäßig aus; verbose logging kann in großen Welten die Performance beeinflussen
 - Debug-Meldungen werden nur in die Datei geschrieben, nicht in die Konsole
-- File-I/O wird mit Buffering betrieben
 - Shutdown-Hook stellt sicher, dass alle Logs gespeichert werden
 
 ## Problembehandlung
@@ -121,8 +121,7 @@ FunnyModLogger.debug("Debug information");
 - Das Verzeichnis wächst nicht unendlich, da jede Session eine neue Datei erstellt
 
 ### Performance-Probleme?
-- Debug-Logging kann in FunnyModLogger.java deaktiviert werden
-- Chunk-Loading Logs können bei Bedarf reduziert werden
+- Für Details `-Dfunnymod.verboseChunkLogging=true` setzen; im normalen Spiel ausgeschaltet lassen
 
 ## Dateien
 

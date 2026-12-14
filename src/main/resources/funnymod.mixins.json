@@ -28,7 +28,8 @@
 		"AbyssFeatureDecorationMixin",
 		"CompactSharedChunkSectionsSaveMixin",
 		"VerticalChunkPacketMixin",
-		"TallDimensionPlayerChunkSenderMixin"
+		"TallDimensionPlayerChunkSenderMixin",
+		"AbyssChunkMapViewDistanceMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -1,6 +1,7 @@
 package de.funnymod.client.mixin;
 
 import de.funnymod.chunk.VerticalChunkStreaming;
+import de.funnymod.abyss.AbyssRenderDistanceProfile;
 import net.minecraft.core.SectionPos;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -14,6 +15,18 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
  */
 @Mixin(targets = "net.minecraft.client.renderer.SectionOcclusionGraph$GraphStorage")
 abstract class CompactVerticalOctreeMixin {
+
+    @ModifyArg(
+            method = "<init>",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/Octree;<init>(Lnet/minecraft/core/SectionPos;III)V"),
+            index = 1)
+    private int funnymod$extendAbyssHorizontalOctree(
+            SectionPos cameraSection, int viewDistance, int sectionGridSizeY, int dimensionMinY) {
+        if (dimensionMinY > -4_096) return viewDistance;
+        return AbyssRenderDistanceProfile.clientDistance(viewDistance, true);
+    }
 
     @ModifyArg(
             method = "<init>",

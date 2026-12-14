@@ -7,6 +7,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainerFactory;
 import net.minecraft.world.level.biome.Biome;
+import de.funnymod.chunk.VerticalChunkStreaming;
 
 import java.util.Collections;
 import java.util.ArrayList;
@@ -16,7 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-/** Shares truly ungenerated air sections in 20,000-block Abyss chunks. */
+/** Shares empty off-window sections while keeping materialized or actively streamed sections private. */
 public final class AbyssChunkSectionPool {
     private static final Map<Object, LevelChunkSection> EMPTY_BY_REGISTRY = new WeakHashMap<>();
     private static final Map<Holder<Biome>,LevelChunkSection> EMPTY_BY_DEFAULT_BIOME = new java.util.concurrent.ConcurrentHashMap<>();
@@ -47,13 +48,17 @@ public final class AbyssChunkSectionPool {
         return SHARED.contains(section);
     }
 
-    /** Compress only air sections which have never been terrain/biome generated. */
-    public static void compressUnmaterialized(LevelChunk chunk, Set<Integer> generatedSections) {
+    /** Compress empty sections outside the current window unless they contain player/generated data. */
+    public static void compressUnmaterialized(LevelChunk chunk, Set<Integer> materializedSections,
+                                             VerticalChunkStreaming.Window activeWindow) {
         if (!(chunk.getLevel() instanceof ServerLevel level) || level.getHeight() <= 1_024) return;
         var sections = chunk.getSections();
+        int firstSectionY = chunk.getMinY() >> 4;
         var empty = sharedEmpty(level);
         for (int index = 0; index < sections.length; index++) {
-            if (!generatedSections.contains(index) && sections[index].hasOnlyAir()) {
+            boolean inActiveWindow = activeWindow != null
+                    && activeWindow.containsSection(firstSectionY + index);
+            if (!materializedSections.contains(index) && !inActiveWindow && sections[index].hasOnlyAir()) {
                 sections[index] = empty;
             }
         }
@@ -69,7 +74,9 @@ public final class AbyssChunkSectionPool {
     public static void markGeneratedSection(ChunkAccess chunk,int sectionIndex){
         if(sectionIndex<0 || sectionIndex>=chunk.getSections().length)return;
         List<Integer> generated=chunk.getAttached(AbyssChunkGenerator.GENERATED_SECTIONS);
-        if(generated==null || generated.contains(sectionIndex))return;
+        if(generated==null)return;
+        AbyssChunkGenerator.markProcessedSection(chunk,sectionIndex);
+        if(generated.contains(sectionIndex))return;
         var updated=new ArrayList<>(generated);
         updated.add(sectionIndex);
         updated.sort(Integer::compareTo);

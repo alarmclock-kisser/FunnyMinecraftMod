@@ -20,6 +20,7 @@ public class FunnyModLogger {
     
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
     private static final Logger CONSOLE_LOG = LoggerFactory.getLogger("FunnyMod");
+    private static final boolean VERBOSE_CHUNK_LOGGING = Boolean.getBoolean("funnymod.verboseChunkLogging");
     
     private static PrintWriter fileLogger;
     private static File logFile;
@@ -169,7 +170,7 @@ public class FunnyModLogger {
      * Schreibt eine Debug-Nachricht (nur in Datei, nicht in Konsole).
      */
     public static void debug(String message) {
-        if (fileLogger == null) {
+        if (fileLogger == null || !VERBOSE_CHUNK_LOGGING) {
             return;
         }
         
@@ -198,6 +199,7 @@ public class FunnyModLogger {
      * Loggt Chunk-Loading Informationen.
      */
     public static void logChunkLoad(String worldType, int chunkX, int chunkZ, String message) {
+        if (!VERBOSE_CHUNK_LOGGING && (worldType == null || !worldType.endsWith("_RENDER"))) return;
         log("[ChunkLoad:" + worldType + "] Chunk (" + chunkX + "," + chunkZ + "): " + message);
     }
     

@@ -28,6 +28,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
@@ -43,8 +44,10 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -62,12 +65,18 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
     private static final int OCEAN_FLOOR_Y = -144;
     private static final int SHAFT_PROFILE_STEP = 32;
     private static final Set<String> ALLOWED_STRUCTURE_SETS=Set.of(
-            "villages","strongholds","mineshafts","pillager_outposts","ruined_portals",
-            "desert_pyramids","jungle_temples","swamp_huts","igloos","trail_ruins","woodland_mansions",
-            "ancient_cities","ocean_monuments");
+             "villages","strongholds","mineshafts","pillager_outposts","ruined_portals",
+             "desert_pyramids","jungle_temples","swamp_huts","igloos","trail_ruins","woodland_mansions",
+             "ancient_cities","ocean_monuments","ocean_ruins","shipwrecks","buried_treasures",
+             "trial_chambers");
+    /** Sections with non-air data or edits; empty processed ranges are tracked separately below. */
     public static final AttachmentType<List<Integer>> GENERATED_SECTIONS = AttachmentRegistry.createPersistent(
             FunnyMod.id("abyss_generated_sections"), Codec.INT.listOf());
+    /** Terrain-generation bookkeeping includes sections that were correctly generated as air. */
+    public static final AttachmentType<List<Integer>> PROCESSED_SECTION_RANGES = AttachmentRegistry.createPersistent(
+            FunnyMod.id("abyss_processed_section_ranges"), Codec.INT.listOf());
     private static final ThreadLocal<VerticalChunkStreaming.Window> GENERATION_WINDOW = new ThreadLocal<>();
+    private static final ThreadLocal<Map<Integer, List<OreVein>>> ORE_VEINS = new ThreadLocal<>();
 
     public static final MapCodec<AbyssChunkGenerator> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(
@@ -243,6 +252,9 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         }
         
         chunk.setAttached(GENERATED_SECTIONS, materializedSections);
+        chunk.setAttached(PROCESSED_SECTION_RANGES,
+                ProcessedSectionRanges.add(List.of(), firstSectionIndex(chunk, initialWindow),
+                        endSectionIndex(chunk, initialWindow)));
         FunnyModLogger.logChunkLoad("ABYSS", pos.x(), pos.z(), 
             String.format("Generierte Sections gespeichert (%d von %d haben Terrain)", 
                 materializedSections.size(), chunk.getSections().length));
@@ -274,29 +286,67 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
             // Legacy chunks were generated as full-height columns. Never overwrite player edits in them.
             FunnyModLogger.logChunkLoad("ABYSS", pos.x(), pos.z(), 
                 "Legacy chunk erkannt - alle Sections werden als generiert markiert");
-            chunk.setAttached(GENERATED_SECTIONS,
-                    java.util.stream.IntStream.range(0, chunk.getSections().length).boxed().toList());
+            List<Integer> allSections = java.util.stream.IntStream.range(0, chunk.getSections().length)
+                    .boxed().toList();
+            chunk.setAttached(GENERATED_SECTIONS, allSections);
+            chunk.setAttached(PROCESSED_SECTION_RANGES,
+                    ProcessedSectionRanges.add(List.of(), 0, chunk.getSections().length));
             chunk.markUnsaved();
             return;
         }
 
-        Set<Integer> generated = new HashSet<>(saved);
-        int firstSectionY = chunk.getMinY() >> 4;
+        Set<Integer> materialized = new HashSet<>(saved);
+        List<Integer> savedRanges = chunk.getAttached(PROCESSED_SECTION_RANGES);
         boolean changed = false;
+        if (savedRanges == null) {
+            // Older versions only recorded sections containing blocks. The full
+            // initial window was already evaluated, including sections that
+            // correctly contained air; remember that range instead of rebuilding
+            // dozens of empty sections on the first vertical window roll.
+            VerticalChunkStreaming.Window initial = initialWindow(chunk);
+            savedRanges = ProcessedSectionRanges.add(List.of(), firstSectionIndex(chunk, initial),
+                    endSectionIndex(chunk, initial));
+            for (int section : saved) {
+                savedRanges = ProcessedSectionRanges.add(savedRanges, section, section + 1);
+            }
+            // Older versions also put processed-air sections in GENERATED_SECTIONS.
+            // Keep their range marker, but allow off-window air sections to be pooled again.
+            materialized.removeIf(index -> index < 0 || index >= chunk.getSections().length
+                    || chunk.getSection(index).hasOnlyAir());
+            chunk.setAttached(PROCESSED_SECTION_RANGES, savedRanges);
+            chunk.setAttached(GENERATED_SECTIONS, materialized.stream().sorted().toList());
+            changed = true;
+        }
+        List<Integer> processedRanges = new ArrayList<>(savedRanges);
+        int firstSectionY = chunk.getMinY() >> 4;
         int sectionsGenerated = 0;
+        VerticalChunkStreaming.Window terrainWindow = terrainWindow(chunk, requestedWindow);
         
         FunnyModLogger.logChunkLoad("ABYSS", pos.x(), pos.z(), 
-            String.format("Bereits generierte Sections: %d", generated.size()));
+            String.format("Bereits materialisierte Sections: %d", materialized.size()));
         
-        int windowFirst = firstSectionIndex(chunk, requestedWindow);
-        int windowEnd = endSectionIndex(chunk, requestedWindow);
-        FunnyModLogger.logChunkLoad("ABYSS", pos.x(), pos.z(),
-            String.format("Window-Sections [%d, %d), bereits generiert: %d",
-                windowFirst, windowEnd, generated.size()));
+        int windowFirst = firstSectionIndex(chunk, terrainWindow);
+        int windowEnd = terrainWindow.maxY() > terrainWindow.minY()
+                ? endSectionIndex(chunk, terrainWindow) : windowFirst;
+            FunnyModLogger.logChunkLoad("ABYSS", pos.x(), pos.z(),
+                String.format("Window-Sections [%d, %d), materialisiert: %d",
+                    windowFirst, windowEnd, materialized.size()));
         
         for (int index = windowFirst; index < windowEnd; index++) {
+            if (ProcessedSectionRanges.contains(processedRanges, index)) {
+                if (AbyssChunkSectionPool.isShared(chunk.getSection(index))) {
+                    Climate.Sampler sampler = biomeSampler;
+                    if (sampler != null) {
+                        int sectionY = firstSectionY + index;
+                        var oneSection = new VerticalChunkStreaming.Window(sectionY << 4, (sectionY + 1) << 4);
+                        fillBiomesInWindow(chunk, oneSection, sampler);
+                        changed = true;
+                    }
+                }
+                continue;
+            }
+
             int sectionY = firstSectionY + index;
-            if (generated.contains(index)) continue;
             
             AbyssChunkSectionPool.detachSection(chunk,index);
             int sectionMinY = sectionY << 4;
@@ -306,13 +356,15 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
             if (sampler != null) {
                 fillBiomesInWindow(chunk, oneSection, sampler);
             }
-            generated.add(index);
+            processedRanges = new ArrayList<>(ProcessedSectionRanges.add(processedRanges, index, index + 1));
+            if (!chunk.getSection(index).hasOnlyAir()) materialized.add(index);
             changed = true;
             sectionsGenerated++;
         }
         
         if (changed) {
-            chunk.setAttached(GENERATED_SECTIONS, generated.stream().sorted().toList());
+            chunk.setAttached(GENERATED_SECTIONS, materialized.stream().sorted().toList());
+            chunk.setAttached(PROCESSED_SECTION_RANGES, List.copyOf(processedRanges));
             chunk.markUnsaved();
             FunnyModLogger.logChunkLoad("ABYSS", pos.x(), pos.z(), 
                 String.format("%d neue Sections generiert und gespeichert", sectionsGenerated));
@@ -321,8 +373,15 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                 "Alle Sections im Window bereits generiert");
         }
         
-        AbyssChunkSectionPool.compressUnmaterialized(chunk,generated);
+        AbyssChunkSectionPool.compressUnmaterialized(chunk, materialized, terrainWindow);
         FunnyModLogger.logChunkLoad("ABYSS", pos.x(), pos.z(), "Unmaterialized sections komprimiert");
+    }
+
+    private VerticalChunkStreaming.Window terrainWindow(ChunkAccess chunk,
+                                                         VerticalChunkStreaming.Window requested) {
+        int minY = Math.max(requested.minY(), Math.max(chunk.getMinY(), SURFACE_Y - settings.maxDepth() - 2));
+        int maxY = Math.min(requested.maxY(), Math.min(chunk.getMaxY() + 1, maxTerrainY() + 1));
+        return new VerticalChunkStreaming.Window(minY, Math.max(minY, maxY));
     }
 
     /** Prime heightmaps only across sections materialized for this chunk's current window. */
@@ -364,12 +423,11 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         }
     }
 
-    private static VerticalChunkStreaming.Window initialWindow(ChunkAccess chunk) {
-        // Für Abyss: Generiere nur die relevante Höhe um den Spawn (Y=15)
-        // Nicht die komplette 20000-Block-Höhe, das wäre zu teuer!
-        // Wir generieren Y [-512, 16) = 528 Blöcke = 33 Sections
-        // Das reicht für die Spielbarkeit aus (Spawn + etwas Tiefe)
-        int minY = Math.max(chunk.getMinY(), -512);
+    private VerticalChunkStreaming.Window initialWindow(ChunkAccess chunk) {
+        // Generate the spawn band, but don't materialize empty depth below a
+        // user-configured shallow Abyss or empty height above the terrain cap.
+        int terrainMinY = SURFACE_Y - settings.maxDepth() - 2;
+        int minY = Math.max(chunk.getMinY(), Math.max(-512, terrainMinY));
         int maxY = Math.min(chunk.getMaxY() + 1, maxTerrainY() + 1);
         return new VerticalChunkStreaming.Window(minY, maxY);
     }
@@ -385,6 +443,15 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
 
     private static int firstSectionIndex(ChunkAccess chunk, VerticalChunkStreaming.Window window) {
         return Mth.clamp(Math.floorDiv(window.minY() - chunk.getMinY(), 16), 0, chunk.getSections().length);
+    }
+
+    static void markProcessedSection(ChunkAccess chunk, int sectionIndex) {
+        if (sectionIndex < 0 || sectionIndex >= chunk.getSections().length) return;
+        List<Integer> ranges = chunk.getAttached(PROCESSED_SECTION_RANGES);
+        List<Integer> updated = ProcessedSectionRanges.add(ranges, sectionIndex, sectionIndex + 1);
+        if (updated.equals(ranges)) return;
+        chunk.setAttached(PROCESSED_SECTION_RANGES, updated);
+        chunk.markUnsaved();
     }
 
     private static int endSectionIndex(ChunkAccess chunk, VerticalChunkStreaming.Window window) {
@@ -410,8 +477,10 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
             AbyssChunkSectionPool.detachSection(chunk,index);
         }
         VerticalChunkStreaming.Window previous = GENERATION_WINDOW.get();
+        Map<Integer, List<OreVein>> previousOrePlan = ORE_VEINS.get();
         GENERATION_WINDOW.set(window);
         try {
+            ORE_VEINS.set(createOreVeins(chunk.getPos(), window));
             ChunkPos chunkPos = chunk.getPos();
             BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
             
@@ -423,7 +492,124 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         } finally {
             if (previous == null) GENERATION_WINDOW.remove();
             else GENERATION_WINDOW.set(previous);
+            if (previousOrePlan == null) ORE_VEINS.remove();
+            else ORE_VEINS.set(previousOrePlan);
         }
+    }
+
+    /** Seeded ore veins for the sections materialized by this chunk-window task. */
+    private Map<Integer, List<OreVein>> createOreVeins(ChunkPos chunkPos,
+                                                        VerticalChunkStreaming.Window window) {
+        Map<Integer, List<OreVein>> veinsBySection = new HashMap<>();
+        int firstSection = Math.floorDiv(window.minY(), 16);
+        int endSection = Math.floorDiv(window.maxY() - 1, 16) + 1;
+        for (int sectionY = firstSection; sectionY < endSection; sectionY++) {
+            int sectionMinY = sectionY << 4;
+            int depth = SURFACE_Y - (sectionMinY + 8);
+            if (depth < -32) continue;
+
+            long salt = Mth.getSeed(chunkPos.x() * 37 + sectionY * 3,
+                    chunkPos.z() * 71 - sectionY * 5, (int) 0x0A3E5L);
+            RandomSource random = RandomSource.create(layoutSeed ^ salt);
+            int attempts = 1 + random.nextInt(2);
+            List<OreVein> veins = new ArrayList<>(attempts);
+            for (int attempt = 0; attempt < attempts; attempt++) {
+                OreKind ore = chooseOre(depth, random);
+                double length = 3.0 + random.nextDouble() * 5.0;
+                double angle = random.nextDouble() * Math.PI * 2.0;
+                double dx = Math.cos(angle) * length * 0.5;
+                double dz = Math.sin(angle) * length * 0.5;
+                double dy = (random.nextDouble() - 0.5) * length * 0.35;
+                double centerX = chunkPos.getMinBlockX() + random.nextInt(16);
+                double centerY = sectionMinY + random.nextInt(16);
+                double centerZ = chunkPos.getMinBlockZ() + random.nextInt(16);
+                double radius = 1.1 + random.nextDouble() * 1.4;
+                veins.add(new OreVein(ore,
+                        centerX - dx, centerY - dy, centerZ - dz,
+                        centerX + dx, centerY + dy, centerZ + dz,
+                        radius));
+            }
+            veinsBySection.put(sectionY, List.copyOf(veins));
+        }
+        return veinsBySection;
+    }
+
+    private OreKind chooseOre(int depth, RandomSource random) {
+        int roll = random.nextInt(100);
+        if (depth < 1_000) {
+            if (roll < 34) return OreKind.COAL;
+            if (roll < 59) return OreKind.IRON;
+            if (roll < 79) return OreKind.COPPER;
+            if (roll < 91) return OreKind.GOLD;
+            if (roll < 97) return OreKind.LAPIS;
+            return OreKind.REDSTONE;
+        }
+        if (depth < 7_000) {
+            if (roll < 12) return OreKind.COAL;
+            if (roll < 32) return OreKind.IRON;
+            if (roll < 45) return OreKind.COPPER;
+            if (roll < 57) return OreKind.GOLD;
+            if (roll < 71) return OreKind.LAPIS;
+            if (roll < 88) return OreKind.REDSTONE;
+            if (roll < 98) return OreKind.DIAMOND;
+            return OreKind.EMERALD;
+        }
+        if (roll < 8) return OreKind.COAL;
+        if (roll < 22) return OreKind.IRON;
+        if (roll < 33) return OreKind.COPPER;
+        if (roll < 48) return OreKind.GOLD;
+        if (roll < 61) return OreKind.LAPIS;
+        if (roll < 79) return OreKind.REDSTONE;
+        if (roll < 97) return OreKind.DIAMOND;
+        return OreKind.EMERALD;
+    }
+
+    private BlockState oreReplacement(BlockState host, int x, int y, int z) {
+        if (y > SURFACE_Y - 4 || !(host.is(Blocks.STONE) || host.is(Blocks.DEEPSLATE)
+                || host.is(Blocks.ANDESITE) || host.is(Blocks.TUFF) || host.is(Blocks.MOSSY_COBBLESTONE))) {
+            return host;
+        }
+        Map<Integer, List<OreVein>> veinsBySection = ORE_VEINS.get();
+        if (veinsBySection == null) return host;
+        List<OreVein> veins = veinsBySection.get(Math.floorDiv(y, 16));
+        if (veins == null) return host;
+
+        for (OreVein vein : veins) {
+            double vx = vein.endX() - vein.startX();
+            double vy = vein.endY() - vein.startY();
+            double vz = vein.endZ() - vein.startZ();
+            double lengthSquared = vx * vx + vy * vy + vz * vz;
+            double progress = lengthSquared <= 1.0e-6 ? 0.0
+                    : Mth.clamp(((x - vein.startX()) * vx + (y - vein.startY()) * vy
+                            + (z - vein.startZ()) * vz) / lengthSquared, 0.0, 1.0);
+            double dx = x - (vein.startX() + vx * progress);
+            double dy = y - (vein.startY() + vy * progress);
+            double dz = z - (vein.startZ() + vz * progress);
+            if (dx * dx + dy * dy + dz * dz <= vein.radius() * vein.radius()) {
+                return oreBlock(vein.kind(), host.is(Blocks.DEEPSLATE));
+            }
+        }
+        return host;
+    }
+
+    private static BlockState oreBlock(OreKind kind, boolean deepslateHost) {
+        return switch (kind) {
+            case COAL -> (deepslateHost ? Blocks.DEEPSLATE_COAL_ORE : Blocks.COAL_ORE).defaultBlockState();
+            case IRON -> (deepslateHost ? Blocks.DEEPSLATE_IRON_ORE : Blocks.IRON_ORE).defaultBlockState();
+            case COPPER -> (deepslateHost ? Blocks.DEEPSLATE_COPPER_ORE : Blocks.COPPER_ORE).defaultBlockState();
+            case GOLD -> (deepslateHost ? Blocks.DEEPSLATE_GOLD_ORE : Blocks.GOLD_ORE).defaultBlockState();
+            case LAPIS -> (deepslateHost ? Blocks.DEEPSLATE_LAPIS_ORE : Blocks.LAPIS_ORE).defaultBlockState();
+            case REDSTONE -> (deepslateHost ? Blocks.DEEPSLATE_REDSTONE_ORE : Blocks.REDSTONE_ORE).defaultBlockState();
+            case DIAMOND -> (deepslateHost ? Blocks.DEEPSLATE_DIAMOND_ORE : Blocks.DIAMOND_ORE).defaultBlockState();
+            case EMERALD -> (deepslateHost ? Blocks.DEEPSLATE_EMERALD_ORE : Blocks.EMERALD_ORE).defaultBlockState();
+        };
+    }
+
+    private boolean isCavePocket(int x, int y, int z) {
+        double density = settings.caveDensity();
+        if (density <= 0.0) return false;
+        return islandRidgeNoise.getValue(x * 0.45, y * 0.45, z * 0.45)
+                > AbyssTerrainProfile.caveThreshold(density);
     }
 
     private void generateColumn(ChunkAccess chunk, BlockPos.MutableBlockPos pos, int x, int z) {
@@ -684,7 +870,8 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                         BlockState leaves = islandDetailNoise.getValue(x * 0.5, 2.2, z * 0.5) > 0.4
                                 ? Blocks.SPRUCE_LEAVES.defaultBlockState()
                                 : Blocks.DARK_OAK_LEAVES.defaultBlockState();
-                        fillBand(chunk, pos, x, z, crownCenterY + dyMax, crownCenterY - dyMax, leaves);
+                        fillBand(chunk, pos, x, z, crownCenterY + dyMax, crownCenterY - dyMax,
+                                persistentLeaves(leaves));
                         if (dist > crownR - 2
                                 && islandDetailNoise.getValue(x * 0.7, 6.6, z * 0.7) > 0.62) {
                             fillBand(chunk, pos, x, z, crownCenterY - dyMax - 1,
@@ -722,13 +909,9 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                         int droop = (int) (dist / disc.radius * 4.0);
                         int discY = disc.y() - droop;
                         fillBand(chunk, pos, x, z, discY, discY - 1, disc.leaves());
-                        if (dist > disc.radius - 2.5) {
-                            fillBand(chunk, pos, x, z, discY - 2, discY - 2,
-                                    Blocks.ROOTED_DIRT.defaultBlockState());
-                            if (islandDetailNoise.getValue(x * 0.7, 6.6, z * 0.7) > 0.62) {
-                                fillBand(chunk, pos, x, z, discY - 3, discY - 7,
-                                        Blocks.ROOTED_DIRT.defaultBlockState());
-                            }
+                        if (lilyBranchAt(ddx, ddz, disc.radius())) {
+                            fillBand(chunk, pos, x, z, discY - 2, discY - 3,
+                                    Blocks.DARK_OAK_LOG.defaultBlockState());
                         }
                         if (islandDetailNoise.getValue(x * 2.2, 1.7, z * 2.2) > 0.78) {
                             setIfInChunk(chunk, pos, x, discY + 1, z,
@@ -736,7 +919,8 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                         }
                     }
                     if (dist < 2.5) {
-                        fillBand(chunk, pos, x, z, disc.y() - 2, layerBottomY + 180,
+                        int stemLength = lilyStemLength(disc, layerThickness);
+                        fillBand(chunk, pos, x, z, disc.y() - 2, disc.y() - stemLength,
                                 Blocks.DARK_OAK_LOG.defaultBlockState());
                     }
                 }
@@ -750,15 +934,13 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                 for (int step = 1; step <= 4; step++) {
                     int ledgeDepth = startDepth + layerThickness * step / 5;
                     int ledgeY = SURFACE_Y - ledgeDepth + surfaceOffset(x, z, 20 + step, roughness);
-                    double patch = islandDetailNoise.getValue(x * 0.35, step * 3.7, z * 0.35);
-                    if (patch < -0.05) continue;
-                    int ledgeIn = 14 + (int) Math.round((patch + 0.05) * 40.0);
+                    double patch = ledgePatchSignal(x, z, step);
+                    int ledgeIn = AbyssTerrainProfile.capLedgeReach(ledgeReach(patch), innerRadius);
+                    if (ledgeIn == 0) continue;
                     double ledgeOuter = innerRadius + cliffBand + 160.0
                             + islandDetailNoise.getValue(x * 0.3, step * 7.7, z * 0.3) * 40.0;
                     if (radius >= innerRadius - ledgeIn && radius <= ledgeOuter) {
-                        fillBand(chunk, pos, x, z, ledgeY, ledgeY - 3, palette.surface());
-                        fillBand(chunk, pos, x, z, ledgeY - 4, ledgeY - 9, palette.filler());
-                        fillBand(chunk, pos, x, z, ledgeY - 10, ledgeY - 16, palette.deep());
+                        fillGrassyLedge(chunk, pos, x, z, ledgeY, palette);
                         if (i == 1 && islandDetailNoise.getValue(x * 0.9, step * 5.3, z * 0.9) > 0.62) {
                             int localX = x - chunk.getPos().getMinBlockX();
                             int localZ = z - chunk.getPos().getMinBlockZ();
@@ -773,7 +955,8 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                         }
                         // Hanging moss strands and bird nests cling to the ledge.
                         if (islandDetailNoise.getValue(x * 1.6, step * 4.9, z * 1.6) > 0.66) {
-                            fillBand(chunk, pos, x, z, ledgeY - 17, ledgeY - 23,
+                            int mossTop = ledgeY - settings.ledgeThickness() - 1;
+                            fillBand(chunk, pos, x, z, mossTop, mossTop - 6,
                                     Blocks.ROOTED_DIRT.defaultBlockState());
                         }
                         if (islandDetailNoise.getValue(x * 0.9, step * 6.1, z * 0.9) > 0.80) {
@@ -800,7 +983,8 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                             double ldz = z - lt.centerZ();
                             double ldist = Math.sqrt(ldx * ldx + ldz * ldz);
                             int attachY = SURFACE_Y - ledgeDepth
-                                    + surfaceOffset(lt.centerX(), lt.centerZ(), 20 + step, roughness) - 17;
+                                    + surfaceOffset(lt.centerX(), lt.centerZ(), 20 + step, roughness)
+                                    - settings.ledgeThickness() - 1;
                             int drop = 8 + (int) Math.floorMod(
                                     Mth.getSeed(lt.centerX() * 3, lt.centerZ() * 3, 55), 14L);
                             int centerY = attachY - drop;
@@ -875,6 +1059,55 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         return AbyssTerrainProfile.deformedOpeningRadius(base, organic, amplitude);
     }
 
+    private double ledgePatchSignal(int x, int z, int step) {
+        double fine = islandDetailNoise.getValue(x * 0.35, step * 3.7, z * 0.35);
+        double broad = islandDetailNoise.getValue(x * 0.09, step * 1.1, z * 0.09);
+        return AbyssTerrainProfile.ledgePatchSignal(fine, broad, settings.ledgeConnectivity());
+    }
+
+    private int ledgeReach(double patchSignal) {
+        return AbyssTerrainProfile.ledgeReach(
+                settings.ledgeReach(), patchSignal, settings.ledgeConnectivity());
+    }
+
+    private void fillGrassyLedge(ChunkAccess chunk, BlockPos.MutableBlockPos pos, int x, int z,
+                                 int topY, Palette palette) {
+        int thickness = settings.ledgeThickness();
+        int surfaceDepth = Math.min(4, thickness);
+        int fillerDepth = Math.min(8, thickness - surfaceDepth);
+        int deepDepth = thickness - surfaceDepth - fillerDepth;
+        fillBand(chunk, pos, x, z, topY, topY - surfaceDepth + 1, palette.surface());
+        if (fillerDepth > 0) {
+            int fillerTop = topY - surfaceDepth;
+            fillBand(chunk, pos, x, z, fillerTop, fillerTop - fillerDepth + 1, palette.filler());
+        }
+        if (deepDepth > 0) {
+            int deepTop = topY - surfaceDepth - fillerDepth;
+            fillBand(chunk, pos, x, z, deepTop, topY - thickness + 1, palette.deep());
+        }
+    }
+
+    private void fillGrassyLedge(ArrayColumnWriter writer, int topY, Palette palette) {
+        int thickness = settings.ledgeThickness();
+        int surfaceDepth = Math.min(4, thickness);
+        int fillerDepth = Math.min(8, thickness - surfaceDepth);
+        int deepDepth = thickness - surfaceDepth - fillerDepth;
+        writer.fill(topY, topY - surfaceDepth + 1, palette.surface());
+        if (fillerDepth > 0) {
+            int fillerTop = topY - surfaceDepth;
+            writer.fill(fillerTop, fillerTop - fillerDepth + 1, palette.filler());
+        }
+        if (deepDepth > 0) {
+            int deepTop = topY - surfaceDepth - fillerDepth;
+            writer.fill(deepTop, topY - thickness + 1, palette.deep());
+        }
+    }
+
+    private enum OreKind { COAL, IRON, COPPER, GOLD, LAPIS, REDSTONE, DIAMOND, EMERALD }
+
+    private record OreVein(OreKind kind, double startX, double startY, double startZ,
+                           double endX, double endY, double endZ, double radius) {}
+
     private record CellDisc(int centerX, int centerZ, int y, int radius, BlockState leaves) {}
 
     /** Giant goblet disc anchored in a 56-block cell on the 4th-layer shelf. */
@@ -894,6 +1127,7 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
 
     /** Giant lily-pad disc anchored in a 48-block cell (deterministic per column). */
     private CellDisc lilyDiscAt(int x, int z, int layerTopY, int layerThickness) {
+        if (layerThickness < 96) return null;
         int cell = 48;
         int cellX = Math.floorDiv(x, cell);
         int cellZ = Math.floorDiv(z, cell);
@@ -907,7 +1141,7 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         BlockState leaves = Math.floorMod(h >> 4, 3L) == 0
                 ? Blocks.AZALEA_LEAVES.defaultBlockState()
                 : Blocks.DARK_OAK_LEAVES.defaultBlockState();
-        return new CellDisc(centerX, centerZ, discY, radius, leaves);
+        return new CellDisc(centerX, centerZ, discY, radius, persistentLeaves(leaves));
     }
 
     /**
@@ -949,11 +1183,54 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         setIfInChunk(chunk, pos, x, y, z, state);
     }
 
+    private static BlockState persistentLeaves(BlockState leaves) {
+        return leaves.hasProperty(LeavesBlock.PERSISTENT)
+                ? leaves.setValue(LeavesBlock.PERSISTENT, true)
+                : leaves;
+    }
+
+    private int lilyStemLength(CellDisc disc, int layerThickness) {
+        int maxLength = Math.max(24, Math.min(192, layerThickness / 3));
+        int minLength = Math.max(16, Math.min(maxLength, layerThickness / 8));
+        long seed = Mth.getSeed(disc.centerX() * 31 + 17, disc.centerZ() * 47 - 9,
+                (int) (layoutSeed ^ 0x11_1E5L));
+        return minLength + (int) Math.floorMod(seed, (long) maxLength - minLength + 1L);
+    }
+
+    /** Support spokes directly under lily-pad canopies; the persistent leaves are a safety net. */
+    private static boolean lilyBranchAt(double dx, double dz, int radius) {
+        int ax = (int) Math.round(Math.abs(dx));
+        int az = (int) Math.round(Math.abs(dz));
+        double distance = Math.hypot(dx, dz);
+        boolean cardinal = (ax <= 1 && az >= 2 && az <= radius - 1)
+                || (az <= 1 && ax >= 2 && ax <= radius - 1);
+        boolean diagonal = Math.abs(ax - az) <= 1 && ax >= 2 && distance <= radius - 1.0;
+        return cardinal || diagonal;
+    }
+
+    /** Radial branches tying the Giant Porta Tree's very wide crown to its 3x3 trunk. */
+    private static boolean portaBranchAt(double dx, double dz) {
+        int ax = (int) Math.round(Math.abs(dx));
+        int az = (int) Math.round(Math.abs(dz));
+        double distance = Math.hypot(dx, dz);
+        boolean cardinal = (ax <= 1 && az >= 2 && az <= 22)
+                || (az <= 1 && ax >= 2 && ax <= 22);
+        boolean diagonal = Math.abs(ax - az) <= 1 && ax >= 2 && distance <= 22.0;
+        return cardinal || diagonal;
+    }
+
     private void placeCanopyTree(ChunkAccess chunk, BlockPos.MutableBlockPos pos,
                                  int x, int z, int baseY, int trunkH, int canopyR,
                                  BlockState trunk, BlockState leaves) {
+        leaves = persistentLeaves(leaves);
         for (int y = baseY + 1; y <= baseY + trunkH; y++) setLocal(chunk, pos, x, y, z, trunk);
         int topY = baseY + trunkH;
+        for (int distance = 1; distance < canopyR; distance++) {
+            setLocal(chunk, pos, x + distance, topY - 1, z, trunk);
+            setLocal(chunk, pos, x - distance, topY - 1, z, trunk);
+            setLocal(chunk, pos, x, topY - 1, z + distance, trunk);
+            setLocal(chunk, pos, x, topY - 1, z - distance, trunk);
+        }
         for (int layer = 0; layer <= 3; layer++) {
             int r = canopyR - (layer == 3 ? 2 : layer == 2 ? 1 : 0);
             int ly = topY + layer;
@@ -990,7 +1267,11 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
             BlockState leaves = islandDetailNoise.getValue(x * 0.5, 2.2, z * 0.5) > 0.35
                     ? Blocks.AZALEA_LEAVES.defaultBlockState()
                     : Blocks.DARK_OAK_LEAVES.defaultBlockState();
-            fillBand(chunk, pos, x, z, crownY, crownY - 1, leaves);
+            fillBand(chunk, pos, x, z, crownY, crownY - 1, persistentLeaves(leaves));
+            if (portaBranchAt(dx, dz)) {
+                fillBand(chunk, pos, x, z, crownY - 2, crownY - 3,
+                        Blocks.DARK_OAK_LOG.defaultBlockState());
+            }
         }
         if (dist < 20) {
             fillBand(chunk, pos, x, z, campFloorY, campFloorY - 1,
@@ -1218,13 +1499,11 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
             return;
         }
 
-        double threshold = 1.0 - settings.caveDensity() * 1.7;
         for (int y = from; y <= to; y++) {
             int depth = Mth.clamp(SURFACE_Y - y, 0, settings.maxDepth());
             if (radius < openingRadiusAt(x, z, depth)) continue;
-            if (caves && settings.caveDensity() > 0.0
-                    && islandRidgeNoise.getValue(x * 1.4, y * 1.4, z * 1.4) > threshold) continue;
-            setIfInChunk(chunk, pos, x, y, z, state);
+            if (caves && isCavePocket(x, y, z)) continue;
+            setIfInChunk(chunk, pos, x, y, z, oreReplacement(state, x, y, z));
         }
     }
 
@@ -1242,13 +1521,11 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
             return;
         }
 
-        double threshold = 1.0 - settings.caveDensity() * 1.7;
         for (int y = from; y <= to; y++) {
             int depth = Mth.clamp(SURFACE_Y - y, 0, settings.maxDepth());
             if (radius < openingRadiusAt(x, z, depth)) continue;
-            if (caves && settings.caveDensity() > 0.0
-                    && islandRidgeNoise.getValue(x * 1.4, y * 1.4, z * 1.4) > threshold) continue;
-            writer.set(y, state);
+            if (caves && isCavePocket(x, y, z)) continue;
+            writer.set(y, oreReplacement(state, x, y, z));
         }
     }
 
@@ -1284,7 +1561,6 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         int maxRoughness = Math.min(3, thickness / 10);
         double maximumShoulder = startDepth == 0
                 ? AbyssTerrainProfile.craterBlendWidth(settings.baseRadius()) : 0.0;
-        double caveThreshold = 1.0 - settings.caveDensity() * 1.7;
         double deviation = AbyssTerrainProfile.openingDeviation(settings.baseRadius(), settings.surfaceNoise(),
                 settings.islandRadius(), thickness);
         double baseAtTop = openingBaseRadius(startDepth);
@@ -1319,9 +1595,9 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                 double shoulder = startDepth == 0
                         ? AbyssTerrainProfile.taperedCraterShoulder(settings.baseRadius(), depthProgress) : 0.0;
                 if (radius < inner || radius > inner + thickness + shoulder + roughness) continue;
-                if (y != layerTopY && settings.caveDensity() > 0.0
-                        && islandRidgeNoise.getValue(x * 1.4, y * 1.4, z * 1.4) > caveThreshold) continue;
-                setIfInChunk(chunk, pos, x, y, z, y == layerTopY ? palette.surface() : palette.deep());
+                if (y != layerTopY && isCavePocket(x, y, z)) continue;
+                BlockState rock = y == layerTopY ? palette.surface() : palette.deep();
+                setIfInChunk(chunk, pos, x, y, z, oreReplacement(rock, x, y, z));
             }
         }
     }
@@ -1338,7 +1614,6 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         int maxRoughness = Math.min(3, thickness / 10);
         double maximumShoulder = startDepth == 0
                 ? AbyssTerrainProfile.craterBlendWidth(settings.baseRadius()) : 0.0;
-        double caveThreshold = 1.0 - settings.caveDensity() * 1.7;
         double deviation = AbyssTerrainProfile.openingDeviation(settings.baseRadius(), settings.surfaceNoise(),
                 settings.islandRadius(), thickness);
         double baseAtTop = openingBaseRadius(startDepth);
@@ -1373,8 +1648,7 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                 double shoulder = startDepth == 0
                         ? AbyssTerrainProfile.taperedCraterShoulder(settings.baseRadius(), depthProgress) : 0.0;
                 if (radius < inner || radius > inner + thickness + shoulder + roughness) continue;
-                if (y != layerTopY && settings.caveDensity() > 0.0
-                        && islandRidgeNoise.getValue(x * 1.4, y * 1.4, z * 1.4) > caveThreshold) continue;
+                if (y != layerTopY && isCavePocket(x, y, z)) continue;
                 writer.set(y, y == layerTopY ? palette.surface() : palette.deep());
             }
         }
@@ -1393,14 +1667,9 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
             to = Math.min(to, active.maxY() - 1);
         }
         if (from > to) return;
-        double density = settings.caveDensity();
-        double threshold = 1.0 - density * 1.7;
         for (int y = from; y <= to; y++) {
-            if (density > 0.0
-                    && islandRidgeNoise.getValue(x * 1.4, y * 1.4, z * 1.4) > threshold) {
-                continue;
-            }
-            setIfInChunk(chunk, pos, x, y, z, state);
+            if (isCavePocket(x, y, z)) continue;
+            setIfInChunk(chunk, pos, x, y, z, oreReplacement(state, x, y, z));
         }
     }
 
@@ -1416,7 +1685,9 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
             to = Math.min(to, active.maxY() - 1);
         }
         if (from > to) return;
-        for (int y = from; y <= to; y++) setIfInChunk(chunk, pos, x, y, z, state);
+        for (int y = from; y <= to; y++) {
+            setIfInChunk(chunk, pos, x, y, z, oreReplacement(state, x, y, z));
+        }
     }
 
     private static void setIfInChunk(ChunkAccess chunk, BlockPos.MutableBlockPos pos,
@@ -1678,15 +1949,13 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                     int ledgeY = SURFACE_Y - ledgeDepth + surfaceOffset(x, z, 20 + step,
                             Math.max(0, (int) Math.round(settings.layerTransitionWidth()
                                     * settings.surfaceNoise())));
-                    double patch = islandDetailNoise.getValue(x * 0.35, step * 3.7, z * 0.35);
-                    if (patch < -0.05) continue;
-                    int ledgeIn = 14 + (int) Math.round((patch + 0.05) * 40.0);
+                    double patch = ledgePatchSignal(x, z, step);
+                    int ledgeIn = AbyssTerrainProfile.capLedgeReach(ledgeReach(patch), inner);
+                    if (ledgeIn == 0) continue;
                     double ledgeOuter = inner + cliffBand + 160.0
                             + islandDetailNoise.getValue(x * 0.3, step * 7.7, z * 0.3) * 40.0;
                     if (radius >= inner - ledgeIn && radius <= ledgeOuter) {
-                        writer.fill(ledgeY, ledgeY - 3, palette(i).surface());
-                        writer.fill(ledgeY - 4, ledgeY - 9, palette(i).filler());
-                        writer.fill(ledgeY - 10, ledgeY - 16, palette(i).deep());
+                        fillGrassyLedge(writer, ledgeY, palette(i));
                     }
                     if (i == 1 && radius >= inner - 12.0 && radius <= ledgeOuter + 24.0) {
                         CellDisc lt = ledgeTreeAt(x, z);
@@ -1697,7 +1966,8 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                             int ledgeRoughness = Math.max(0, (int) Math.round(
                                     settings.layerTransitionWidth() * settings.surfaceNoise()));
                             int attachY = SURFACE_Y - ledgeDepth
-                                    + surfaceOffset(lt.centerX(), lt.centerZ(), 20 + step, ledgeRoughness) - 17;
+                                    + surfaceOffset(lt.centerX(), lt.centerZ(), 20 + step, ledgeRoughness)
+                                    - settings.ledgeThickness() - 1;
                             int drop = 8 + (int) Math.floorMod(
                                     Mth.getSeed(lt.centerX() * 3, lt.centerZ() * 3, 55), 14L);
                             int centerY = attachY - drop;
@@ -1725,12 +1995,13 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                         int droop = (int) (dist / disc.radius * 4.0);
                         int discY = disc.y() - droop;
                         writer.fill(discY, discY - 1, disc.leaves());
-                        if (dist > disc.radius - 2.5) {
-                            writer.fill(discY - 2, discY - 2, Blocks.ROOTED_DIRT.defaultBlockState());
+                        if (lilyBranchAt(ddx, ddz, disc.radius())) {
+                            writer.fill(discY - 2, discY - 3, Blocks.DARK_OAK_LOG.defaultBlockState());
                         }
                     }
                     if (dist < 2.5) {
-                        writer.fill(disc.y() - 2, SURFACE_Y - end + 180,
+                        int stemLength = lilyStemLength(disc, end - start);
+                        writer.fill(disc.y() - 2, disc.y() - stemLength,
                                 Blocks.DARK_OAK_LOG.defaultBlockState());
                     }
                 }
@@ -1765,6 +2036,19 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                     writer.fill(campFloorY, campFloorY - 1, Blocks.OAK_PLANKS.defaultBlockState());
                     if (Math.abs(x - campCenterX) <= 1 && Math.abs(z - campCenterZ) <= 1) {
                         writer.fill(campFloorY + 1, campFloorY + 56, Blocks.DARK_OAK_LOG.defaultBlockState());
+                    }
+                }
+                if (campDist <= 24.0) {
+                    int campFloorY = SURFACE_Y - end + surfaceOffset(campCenterX, campCenterZ, 2, shelfRoughness);
+                    int droop = (int) (campDist / 24.0 * 5.0);
+                    int crownY = campFloorY + 58 - droop;
+                    BlockState leaves = persistentLeaves(
+                            islandDetailNoise.getValue(x * 0.5, 2.2, z * 0.5) > 0.35
+                                    ? Blocks.AZALEA_LEAVES.defaultBlockState()
+                                    : Blocks.DARK_OAK_LEAVES.defaultBlockState());
+                    writer.fill(crownY, crownY - 1, leaves);
+                    if (portaBranchAt(x - campCenterX, z - campCenterZ)) {
+                        writer.fill(crownY - 2, crownY - 3, Blocks.DARK_OAK_LOG.defaultBlockState());
                     }
                 }
                 int wdx = x - waterfallX;
@@ -1808,7 +2092,8 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                         BlockState leaves = islandDetailNoise.getValue(x * 0.5, 2.2, z * 0.5) > 0.4
                                 ? Blocks.SPRUCE_LEAVES.defaultBlockState()
                                 : Blocks.DARK_OAK_LEAVES.defaultBlockState();
-                        writer.fill(crownCenterY + dyMax, crownCenterY - dyMax, leaves);
+                        writer.fill(crownCenterY + dyMax, crownCenterY - dyMax,
+                                persistentLeaves(leaves));
                     }
                 }
             }
@@ -1852,13 +2137,8 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                                AbyssChunkGenerator generator) {
             int from = Math.max(Math.min(top, bottom), minY);
             int to = Math.min(Math.max(top, bottom), minY + states.length - 1);
-            double density = generator.settings.caveDensity();
-            double threshold = 1.0 - density * 1.7;
             for (int y = from; y <= to; y++) {
-                if (density > 0.0
-                        && generator.islandRidgeNoise.getValue(x * 1.4, y * 1.4, z * 1.4) > threshold) {
-                    continue;
-                }
+                if (generator.isCavePocket(x, y, z)) continue;
                 states[y - minY] = state;
             }
         }

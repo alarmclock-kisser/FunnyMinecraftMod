@@ -1,7 +1,6 @@
 package de.funnymod.chunk;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -154,16 +153,16 @@ public final class VerticalChunkStreaming {
                     state.pendingChunks.addAll(positions);
             }
 
+            int markedForResend = 0;
             for (int sent = 0; sent < CHUNKS_RESENT_PER_TICK && !state.pendingChunks.isEmpty(); sent++) {
                 ChunkPos pos = state.pendingChunks.removeFirst();
                 LevelChunk chunk = player.level().getChunkSource().getChunkNow(pos.x(), pos.z());
                 if (chunk == null) continue; // a not-yet-ready chunk will use the latest window on first send
                 prepareChunk(player.level(), chunk, state.window);
-                try (Scope ignored = beginPacket(player)) {
-                    player.connection.send(new ClientboundLevelChunkWithLightPacket(
-                            chunk, player.level().getLightEngine(), null, null));
-                }
+                player.connection.chunkSender.markChunkPendingToSend(chunk);
+                markedForResend++;
             }
+            if (markedForResend > 0) player.connection.chunkSender.sendNextChunks(player);
         }
     }
 
