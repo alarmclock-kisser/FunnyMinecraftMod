@@ -102,7 +102,9 @@ public final class MultiWorld {
         return Optional.empty();
     }
 
-    /** Alle Welten (Extras + Server-Levels) mit Save-Ordner-Namen. */
+    /** Alle Welten (Extras + Server-Levels) mit Save-Ordner-Namen.
+     *  Der Nether (Höllen-Dimension) wird nur gelistet, wenn dort bereits
+     *  ein World-Teleporter-Block platziert wurde. */
     public static List<WorldEntry> listAll(MinecraftServer server) {
         List<WorldEntry> result = new ArrayList<>();
         
@@ -113,18 +115,26 @@ public final class MultiWorld {
             result.add(new WorldEntry(name, lvl, true));
         }
         
-        // Server-Levels (Hauptwelt + Nether/End werden gefiltert)
+        // Server-Levels (Hauptwelt + Nether/End werden gefiltert, außer mit TP-Block)
         for (ServerLevel lvl : server.getAllLevels()) {
             String dimPath = lvl.dimension().identifier().getPath();
-            // Nur Overworld-Dimensionen, keine Nether/End
-            if (!dimPath.equals(Level.NETHER.identifier().getPath())
-                    && !dimPath.equals(Level.END.identifier().getPath())) {
-                // Prüfen ob dieses Level schon in den Extras ist (Duplikat vermeiden)
-                boolean isExtra = extraLevels.contains(lvl);
-                if (!isExtra) {
-                    // Für die Hauptwelt: verwende den Dimension-Pfad als Anzeigename
-                    result.add(new WorldEntry(dimPath, lvl, false));
-                }
+            boolean isNether = dimPath.equals(Level.NETHER.identifier().getPath());
+            boolean isEnd = dimPath.equals(Level.END.identifier().getPath());
+            
+            // Nether nur anzeigen, wenn ein Teleporter-Block vorhanden ist
+            if (isNether) {
+                boolean hasTeleporter = WorldTeleporterIndex.hasAnyTeleporter(lvl);
+                if (!hasTeleporter) continue;
+            }
+            
+            // End immer überspringen
+            if (isEnd) continue;
+            
+            // Prüfen ob dieses Level schon in den Extras ist (Duplikat vermeiden)
+            boolean isExtra = extraLevels.contains(lvl);
+            if (!isExtra) {
+                // Für die Hauptwelt: verwende den Dimension-Pfad als Anzeigename
+                result.add(new WorldEntry(dimPath, lvl, false));
             }
         }
         return result;

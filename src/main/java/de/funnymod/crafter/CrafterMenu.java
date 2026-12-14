@@ -12,14 +12,14 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-/** Custom layout: isolated reference, centered 3x3 inputs, and centered 8x3 outputs. */
+    /** Custom layout: reference left, 3x3 inputs top right, 3x8 outputs below. */
 public final class CrafterMenu extends AbstractContainerMenu {
     public static final String SKIN="\ue301\ue300\ue302";
     static final int MENU_SLOTS=54,INPUT_FIRST=1,INPUT_END=10;
     static final int PANEL_WIDTH=176,PANEL_HEIGHT=222,SLOT_STEP=18;
     static final int REFERENCE_X=8,REFERENCE_Y=36;
-    static final int INPUT_X=62,INPUT_Y=18;
-    static final int OUTPUT_X=16,OUTPUT_Y=78,OUTPUT_COLUMNS=8;
+    static final int INPUT_X=98,INPUT_Y=18;
+    static final int OUTPUT_X=16,OUTPUT_Y=78,OUTPUT_COLUMNS=3,OUTPUT_ROWS=8;
     static final int INVENTORY_X=8,INVENTORY_Y=145,INVENTORY_LABEL_Y=134;
     private final Container machine;
     static Component title(Component name){
@@ -47,7 +47,6 @@ public final class CrafterMenu extends AbstractContainerMenu {
                 @Override public boolean mayPlace(ItemStack stack){return false;}
             });
         }
-        // Generic 9x6 menu needs 54 slots. Keep unused ones out of view and inactive.
         while(slots.size()<MENU_SLOTS)addSlot(new Slot(gap,0,-1000,-1000){
                 @Override public boolean isActive(){return false;}
                 @Override public boolean mayPlace(ItemStack stack){return false;}

@@ -54,6 +54,11 @@ final class WorldTeleporterIndex {
         return null;
     }
 
+    /** True if this world has at least one indexed WorldTeleporter block. */
+    static boolean hasAnyTeleporter(ServerLevel world) {
+        return !world.getAttachedOrElse(POSITIONS, List.of()).isEmpty();
+    }
+
     private static void indexChunk(ServerLevel world, LevelChunk chunk) {
         ChunkPos chunkPos = chunk.getPos();
         var current = world.getAttachedOrElse(POSITIONS, List.of());

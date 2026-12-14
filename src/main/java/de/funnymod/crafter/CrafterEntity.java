@@ -78,10 +78,12 @@ public final class CrafterEntity extends BaseContainerBlockEntity implements Wor
 
         boolean was=self.clock.powered();boolean act=self.clock.advance(level.hasNeighborSignal(pos),level.getGameTime());
         if(act || was!=self.clock.powered())self.setChanged();
+        
+        // Pull ingredients every tick (no redstone required) when a reference is set
+        self.pullIngredients(world);
+        
         if(act){
-            // One redstone attempt pulls only recipe deficits, then crafts in the
-            // same tick. A held signal repeats on the clock's normal interval.
-            self.pullIngredients(world);
+            // Craft on redstone pulse (or when reference changes)
             if(self.craft(world))level.playSound(null,pos,SoundEvents.CRAFTER_CRAFT,SoundSource.BLOCKS,0.5f,1f);
         }
     }
@@ -89,9 +91,9 @@ public final class CrafterEntity extends BaseContainerBlockEntity implements Wor
     private record PullSource(Container container,Direction face) {}
     private record PipeNode(BlockPos pos,ItemPipeEntity pipe,Direction towardCrafter) {}
 
-    /** Pull only recipe deficits from inventories attached to the connected pipe network. */
+    /** Pull only recipe deficits from inventories attached to the connected pipe network.
+     *  Runs every tick when a reference is set, not just on redstone pulse. */
     private void pullIngredients(ServerLevel world){
-        if(!clock.powered() || !world.hasNeighborSignal(worldPosition))return;
         var sample=getItem(REFERENCE);if(sample.isEmpty())return;
         var choices=recipes(world,sample.getItem());if(choices.isEmpty())return;
         var sources=pipeSources(world);if(sources.isEmpty())return;
