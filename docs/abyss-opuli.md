@@ -67,7 +67,7 @@ Zuletzt aktualisiert: 2026-12-14
 
 ## Umsetzungshinweise / Grenzen
 
-- `max_depth` Default und Codec-/UI-Maximum sind 20.000; die Serverdimension ist Y=-20.000..2.031. Vanilla erhält Y=-2.032..2.031 mit Oberfläche Y=1.888 (3.920 Blöcke sichtbare Tiefe) und einer nur im Vanilla-Chunkpaket erzeugten virtuellen Bedrock-Unterkante bei Y=-2.032. Mod-Clients streamen die volle Tiefe ohne diese Barriere.
+- `max_depth` Default und Codec-/UI-Maximum sind 20.000; die Serverdimension ist Y=-20.000..2.031. Das Server-Weltlayout bleibt fest bei Oberfläche Y=1.568. Vanilla erhält Y=-2.032..2.031 (3.600 Blöcke sichtbare Tiefe) und eine nur im Vanilla-Chunkpaket erzeugte virtuelle Bedrock-Unterkante bei Y=-2.032; Mod-Clients streamen die volle Tiefe ohne diese Barriere. Die Client-Projektion darf die gespeicherte Servergeometrie nicht verschieben.
 - `VerticalChunkStreaming` ist eine allgemeine Funktion in `de.funnymod.chunk`, kein Abyss-Sonderfall. Sie greift nur bei Dimensionen über 1.024 Blöcken Höhe; Vanilla-Welten bleiben unverändert.
 - Das Fenster umfasst aktuell 896 Y-Blöcke (56 Sections) und wird in 64-Block-Schritten verschoben. Beim Fensterwechsel werden bereits getrackte horizontale Chunks mit maximal 20 Updates pro Tick neu gesendet.
 - Der aktuelle Vanilla-Log zeigt den Registry-Fehler: Der Host sendete weiter `min_y=-20000` und `height=22032`, was Vanilla vor dem Weltbeitritt ablehnt. Der neue Server-JAR muss den Login-Query und die Registry-Projektion enthalten; danach werden Sections, 12-Bit-Heightmaps und Licht passend pro Client gesendet.
@@ -77,7 +77,7 @@ Zuletzt aktualisiert: 2026-12-14
 - Der „Abyss → Anpassen“-Editor im Create-World-Menü enthält Tiefen-/Inselwerte und Nebeninsel-Toggle/Slider; ein echter Client-Klicktest steht noch aus.
 - FunnyMinecraftMod muss für Abyss auf dem Server installiert sein. Vanilla-Clients benötigen kein Mod; installierte FunnyMod-Clients handeln beim Login die volle 20k-Tiefe aus.
 - Die bisherige Generatorgeometrie ist ein Scaffold, noch kein visuell fertiges Abyss. Das Mixin/Netzwerk muss vor Feinarbeit validiert werden.
-- Frühere Teststände nutzten Oberfläche Y=15 und Meeresspiegel Y=-96; das versetzte Layout liegt 1.873 Blöcke höher (Oberfläche Y=1.888, Meeresspiegel Y=1.777). Alte Welten werden nicht automatisch migriert; für das neue Layout eine frische Abyss-Welt erstellen.
+- Frühere Teststände nutzten Oberfläche Y=15 und Meeresspiegel Y=-96; das feste Serverlayout liegt 1.553 Blöcke höher (Oberfläche Y=1.568, Meeresspiegel Y=1.457). Bereits generierte Chunks werden nicht automatisch verschoben. Eine importierte Welt muss mit der Generatorversion geöffnet werden, mit der ihre Chunks erstellt wurden; bei einem Layoutwechsel zuerst sichern und gezielt migrieren oder eine frische Welt verwenden.
 - Ein wiederverwendeter lokaler Teststand mit vielen persistenten, vor einer Generatoränderung erstellten Chunks ist bei der Licht-Neuberechnung abgestürzt. Frische Welt startet; Wiederherstellung/Migration solcher alten Prototypstände ist noch nicht geprüft. Für den ersten echten Test bitte eine **neue Abyss-Welt** erzeugen.
 - WorldBorder ist 64.000 breit (ca. ±32.000).
 - Forschungsdetails und Tiefen: `abyss-research-made-in-abyss.md`; technische Begründung: `abyss-technical-feasibility.md`.

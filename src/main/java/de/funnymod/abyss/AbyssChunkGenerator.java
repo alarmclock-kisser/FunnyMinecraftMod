@@ -60,7 +60,7 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
     public static final int WORLD_MAX_Y = 2_031;
     public static final int WORLD_HEIGHT = WORLD_MAX_Y - WORLD_MIN_Y + 1;
     public static final double WORLD_BORDER_SIZE = 64_000.0;
-    public static final int SURFACE_Y = AbyssClientProjection.SURFACE_Y;
+    public static final int SURFACE_Y = AbyssWorldLayout.SURFACE_Y;
     private static final int SEA_LEVEL = SURFACE_Y - 111;
     private static final int OCEAN_FLOOR_Y = SURFACE_Y - 159;
     private static final int SHAFT_PROFILE_STEP = 32;

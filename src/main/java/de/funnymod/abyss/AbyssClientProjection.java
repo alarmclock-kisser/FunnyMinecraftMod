@@ -20,8 +20,8 @@ public final class AbyssClientProjection {
     public static final int CLIENT_MIN_Y = -2_032;
     public static final int CLIENT_HEIGHT = 4_064;
     public static final int CLIENT_MAX_Y_EXCLUSIVE = CLIENT_MIN_Y + CLIENT_HEIGHT;
-    public static final int MAX_VISIBLE_DEPTH = 3_920;
-    public static final int SURFACE_Y = CLIENT_MIN_Y + MAX_VISIBLE_DEPTH;
+    public static final int MAX_VISIBLE_DEPTH = AbyssWorldLayout.MAX_VISIBLE_DEPTH;
+    public static final int SURFACE_Y = AbyssWorldLayout.SURFACE_Y;
     public static final int FIRST_CLIENT_SECTION = CLIENT_MIN_Y >> 4;
     public static final int CLIENT_SECTION_COUNT = CLIENT_HEIGHT >> 4;
     public static final int FIRST_CLIENT_LIGHT_SECTION = FIRST_CLIENT_SECTION - 1;
