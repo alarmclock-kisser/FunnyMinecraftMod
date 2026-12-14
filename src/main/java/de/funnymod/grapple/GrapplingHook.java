@@ -80,6 +80,10 @@ public final class GrapplingHook extends SimplePolymerItem {
         int pullTicks;
         int stuckTicks;
         int waitingForChunkTicks;
+        // The rope-cut clip uses the straight line from eye to hook, which
+        // ends inside the anchored block. Without slack it can report a hit
+        // on that very block and cancel the pull immediately.
+        double ropeClearance = 1.5;
         double lastDistance = Double.POSITIVE_INFINITY;
         final Set<ChunkPos> ticketedChunks = new HashSet<>();
 
@@ -246,8 +250,17 @@ public final class GrapplingHook extends SimplePolymerItem {
             Vec3 eye = player.getEyePosition();
             double distance = eye.distanceTo(hook.position);
             if (distance > MAX_PULL_DISTANCE) return false;
-            // Release if another block cuts the rope, even while waiting to pull.
-            if (hook.world.clip(new ClipContext(eye, hook.position, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.BLOCK) return false;
+            // The rope only breaks when a solid block sits between the player
+            // and the anchor. The segment ends at the anchor block itself, so
+            // trim it short of the anchor; otherwise the anchored block (or a
+            // block the player is standing in) registers as a cut and the
+            // pull cancels the instant it starts.
+            Vec3 toAnchor = hook.position.subtract(eye);
+            double toAnchorLength = toAnchor.length();
+            Vec3 ropeEnd = toAnchorLength > hook.ropeClearance
+                    ? hook.position.subtract(toAnchor.normalize().scale(hook.ropeClearance))
+                    : hook.position;
+            if (hook.world.clip(new ClipContext(eye, ropeEnd, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.BLOCK) return false;
             if (hook.pulling) {
                 if (distance < 1.6) {
                     player.setDeltaMovement(Vec3.ZERO);
