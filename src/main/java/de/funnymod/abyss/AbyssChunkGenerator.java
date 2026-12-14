@@ -112,6 +112,12 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         return settings;
     }
 
+    /** Used by the coarse teleporter map; it must show the mouth even when its chunks are not cached. */
+    public boolean surfaceOpeningMapSample(int x, int z, int sampleSpacing) {
+        return AbyssTerrainProfile.surfaceOpeningMapSample(x, z, sampleSpacing,
+                settings.baseRadius(), settings.surfaceNoise(), settings.islandRadius(), settings.wallThickness());
+    }
+
     public AbyssChunkGenerator withSettings(AbyssSettings newSettings) {
         return new AbyssChunkGenerator(baseBiomeSource, newSettings);
     }
@@ -427,7 +433,7 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         // Generate the spawn band, but don't materialize empty depth below a
         // user-configured shallow Abyss or empty height above the terrain cap.
         int terrainMinY = SURFACE_Y - settings.maxDepth() - 2;
-        int minY = Math.max(chunk.getMinY(), Math.max(SURFACE_Y - 512, terrainMinY));
+        int minY = Math.max(chunk.getMinY(), Math.max(SURFACE_Y - 128, terrainMinY));
         int maxY = Math.min(chunk.getMaxY() + 1, maxTerrainY() + 1);
         return new VerticalChunkStreaming.Window(minY, maxY);
     }
@@ -566,7 +572,8 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
 
     private BlockState oreReplacement(BlockState host, int x, int y, int z) {
         if (y > SURFACE_Y - 4 || !(host.is(Blocks.STONE) || host.is(Blocks.DEEPSLATE)
-                || host.is(Blocks.ANDESITE) || host.is(Blocks.TUFF) || host.is(Blocks.MOSSY_COBBLESTONE))) {
+                || host.is(Blocks.GRANITE) || host.is(Blocks.DIORITE) || host.is(Blocks.ANDESITE)
+                || host.is(Blocks.TUFF) || host.is(Blocks.MOSSY_COBBLESTONE))) {
             return host;
         }
         Map<Integer, List<OreVein>> veinsBySection = ORE_VEINS.get();
@@ -612,6 +619,57 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                 > AbyssTerrainProfile.caveThreshold(density);
     }
 
+    private BlockState naturalUndergroundState(int x, int y, int z) {
+        double geology = islandRidgeNoise.getValue(x * 0.12, y * 0.12, z * 0.12);
+        if (y <= 0) return geology > 0.58
+                ? Blocks.TUFF.defaultBlockState()
+                : Blocks.DEEPSLATE.defaultBlockState();
+        if (geology > 0.68) return Blocks.GRANITE.defaultBlockState();
+        if (geology < -0.68) return Blocks.DIORITE.defaultBlockState();
+        if (islandDetailNoise.getValue(x * 0.18, y * 0.18, z * 0.18) > 0.58) {
+            return Blocks.ANDESITE.defaultBlockState();
+        }
+        return Blocks.STONE.defaultBlockState();
+    }
+
+    private void fillIslandSubsoil(ChunkAccess chunk, BlockPos.MutableBlockPos pos, int x, int z,
+                                   double radius, int top, int bottom) {
+        int from = Math.max(Math.min(top, bottom), chunk.getMinY());
+        int to = Math.min(Math.max(top, bottom), chunk.getMaxY() - 1);
+        VerticalChunkStreaming.Window active = GENERATION_WINDOW.get();
+        if (active != null) {
+            from = Math.max(from, active.minY());
+            to = Math.min(to, active.maxY() - 1);
+        }
+        if (from > to) return;
+
+        int mode = landBandMode(radius, from, to);
+        if (mode == 0) return;
+        for (int y = from; y <= to; y++) {
+            int depth = Mth.clamp(SURFACE_Y - y, 0, settings.maxDepth());
+            if (mode == 2 && radius < openingRadiusAt(x, z, depth)) continue;
+            if (isCavePocket(x, y, z)) continue;
+            BlockState host = naturalUndergroundState(x, y, z);
+            setIfInChunk(chunk, pos, x, y, z, oreReplacement(host, x, y, z));
+        }
+    }
+
+    private void fillIslandSubsoil(ArrayColumnWriter writer, int x, int z, double radius,
+                                   int top, int bottom) {
+        int from = Math.max(Math.min(top, bottom), writer.minY);
+        int to = Math.min(Math.max(top, bottom), writer.minY + writer.states.length - 1);
+        if (from > to) return;
+
+        int mode = landBandMode(radius, from, to);
+        if (mode == 0) return;
+        for (int y = from; y <= to; y++) {
+            int depth = Mth.clamp(SURFACE_Y - y, 0, settings.maxDepth());
+            if (mode == 2 && radius < openingRadiusAt(x, z, depth)) continue;
+            if (isCavePocket(x, y, z)) continue;
+            writer.set(y, oreReplacement(naturalUndergroundState(x, y, z), x, y, z));
+        }
+    }
+
     private void generateColumn(ChunkAccess chunk, BlockPos.MutableBlockPos pos, int x, int z) {
         VerticalChunkStreaming.Window activeWindow = GENERATION_WINDOW.get();
         double radius = Math.sqrt((double) x * x + (double) z * z);
@@ -629,10 +687,10 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         }
 
         int top = islandSurfaceY(x, z);
+        int mountainThickness = 48 + Math.max(0, (top - SEA_LEVEL) / 3);
         double opening = openingRadiusAt(x, z, 0);
         if (radius >= opening || onSpawnPad(x, z)) {
             BlockState surface = surfaceBlockFor(top, x, z);
-            int mountainThickness = 48 + Math.max(0, (top - SEA_LEVEL) / 3);
             fillLandBand(chunk, pos, x, z, radius, top, top - 3, surface, false);
             fillLandBand(chunk, pos, x, z, radius, top - 4, top - 10, palette(0).filler(), false);
             fillLandBand(chunk, pos, x, z, radius, top - 11, top - mountainThickness,
@@ -676,6 +734,13 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
             }
 
         }
+
+        // The surface mountain is only the cap. The island's natural rock mass
+        // continues to the configured Abyss floor; wall_thickness controls the
+        // shaft-facing wall, not the depth of the island substrate.
+        fillIslandSubsoil(chunk, pos, x, z, radius,
+                top - mountainThickness - 1,
+                AbyssTerrainProfile.islandSubsoilBottomY(SURFACE_Y, settings.maxDepth()));
 
         for (int i = 0; i < AbyssLayers.ALL.size(); i++) {
             var layer = AbyssLayers.ALL.get(i);
@@ -1158,7 +1223,8 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         int centerX = cellX * cell + 10 + (int) Math.floorMod(h >> 8, 36L);
         int centerZ = cellZ * cell + 10 + (int) Math.floorMod(h >> 16, 36L);
         int radius = 9 + (int) Math.floorMod(h >> 24, 10L);
-        int attachY = layerBottomY + surfaceOffset(centerX, centerZ, shelfSalt, roughness) - 40;
+        int shelfTopY = layerBottomY + surfaceOffset(centerX, centerZ, shelfSalt, roughness);
+        int attachY = AbyssTerrainProfile.shelfUndersideAttachmentY(shelfTopY, 6);
         return new CellDisc(centerX, centerZ, attachY, radius, null);
     }
 
@@ -1837,9 +1903,9 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
             return;
         }
         int top = islandSurfaceY(x, z);
+        int mountainThickness = 48 + Math.max(0, (top - SEA_LEVEL) / 3);
         if (radius >= openingRadiusAt(x, z, 0) || onSpawnPad(x, z)) {
             BlockState surface = surfaceBlockFor(top, x, z);
-            int mountainThickness = 48 + Math.max(0, (top - SEA_LEVEL) / 3);
             fillLandBand(writer, x, z, radius, top, top - 3, surface, false);
             fillLandBand(writer, x, z, radius, top - 4, top - 10, palette(0).filler(), false);
             fillLandBand(writer, x, z, radius, top - 11, top - mountainThickness,
@@ -1848,6 +1914,9 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
                 writer.fill(top + 2, top + 1, Blocks.WATER.defaultBlockState());
             }
         }
+        fillIslandSubsoil(writer, x, z, radius,
+                top - mountainThickness - 1,
+                AbyssTerrainProfile.islandSubsoilBottomY(SURFACE_Y, settings.maxDepth()));
         for (int i = 0; i < AbyssLayers.ALL.size(); i++) {
             var layer = AbyssLayers.ALL.get(i);
             int start = layer.startDepth(settings.maxDepth());

@@ -24,11 +24,11 @@ import java.util.UUID;
 /** Adds sliding 16x16x16 section streaming to Minecraft's existing horizontal chunk tracker. */
 public final class VerticalChunkStreaming {
     private static final Logger LOGGER = LoggerFactory.getLogger("VerticalChunkStreaming");
-    public static final int WINDOW_BELOW_BLOCKS = 512;
-    public static final int WINDOW_ABOVE_BLOCKS = 384;
+    public static final int WINDOW_BELOW_BLOCKS = 192;
+    public static final int WINDOW_ABOVE_BLOCKS = 128;
     public static final int WINDOW_STEP_BLOCKS = 64;
     private static final int TALL_DIMENSION_THRESHOLD = 1_024;
-    private static final int CHUNKS_RESENT_PER_TICK = 20;
+    private static final int CHUNKS_RESENT_PER_TICK = 4;
 
     private static final ThreadLocal<Window> SERIALIZATION_WINDOW = new ThreadLocal<>();
     private static final Map<UUID, PlayerState> PLAYERS = new HashMap<>();
