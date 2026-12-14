@@ -14,10 +14,10 @@
 
 ## Implementierter PoC-Ansatz
 
-1. `AbyssDimensionHeightMixin` setzt vor dem Erstellen der DimensionType-Codec-Grenzen deren Bit-/Höhenwerte auf eine 16-Bit-Y-Kapazität. Damit liegt die zulässige symmetrische DimensionType-Range bei etwa ±32k. Der Server verwendet Y=-20.000..2.031 (Höhe 22.032); das stabile Server-Weltlayout hat Oberfläche und Meeresspiegel bei Y=1.568 bzw. 1.457.
+1. `AbyssDimensionHeightMixin` setzt vor dem Erstellen der DimensionType-Codec-Grenzen deren Bit-/Höhenwerte auf eine 16-Bit-Y-Kapazität. Damit liegt die zulässige symmetrische DimensionType-Range bei etwa ±32k. Der Server verwendet Y=-20.000..2.031 (Höhe 22.032); Oberfläche und Meeresspiegel liegen bei Y=1.888 bzw. 1.777.
 2. `ExtendedBlockPosMixin` lässt gewöhnliche BlockPos-Werte im normalen Y-Bereich byte-identisch. Für Y außerhalb davon wird der sonst ungültige 12-Bit-Wert `0x7ff` als Escape-Marker genutzt; drei signierte 17-Bit-Koordinaten passen in die übrigen 52 Bits. Der unterstützte Escape-Koordinatenbereich ist [-65.536, 65.535].
 3. Die Abyss-WorldBorder begrenzt X/Z auf 64.000 Durchmesser (±32.000), also innerhalb des Escape-Bereichs.
-4. Der Server hält Y=-20.000..2.031 (Höhe 22.032). Für Vanilla wird der DimensionType zu Y=-2.032..2.031 (Höhe 4.064) projiziert. Die Serveroberfläche bleibt bei Y=1.568, sodass Vanilla 3.600 Blöcke Schacht sieht; tiefere Serverbereiche werden für Vanilla abgeschnitten und nur in dessen Chunkpaketen liegt eine virtuelle Bedrock-Unterkante. Serverwelt und Mod-Client behalten die volle Tiefe; die Client-Projektion verändert nicht die Generator-Koordinaten.
+4. Der Server hält Y=-20.000..2.031 (Höhe 22.032). Für Vanilla wird der DimensionType zu Y=-2.032..2.031 (Höhe 4.064) projiziert. Die Oberfläche liegt bei Y=1.888, sodass Vanilla 3.920 Blöcke Schacht sieht; tiefere Serverbereiche werden für Vanilla abgeschnitten und nur in dessen Chunkpaketen liegt eine virtuelle Bedrock-Unterkante. Serverwelt und Mod-Client behalten die volle Tiefe; die Client-Projektion verändert nicht die Generator-Koordinaten.
 
 ## Runtime-Ergebnisse (lokaler Dedicated-Server)
 
@@ -58,4 +58,4 @@
 
 22.032 Blöcke bedeuten **1.377 serverseitige Chunk-Sections pro vertikalem Chunk**. Vanilla erhält die 254 Sections der kompatiblen 4.064-Block-Sichtwelt ohne FunnyMod-Header; Mod-Clients verwenden das markierte Sliding-Window-Protokoll und können bis in die volle 20k-Tiefe streamen. Terrain bleibt serverseitig lazy pro Höhenfenster. Horizontale View-Distance bleibt unverändert.
 
-Der Paketfilter und die Lazy-Generation sind serverseitig geprüft; der korrigierte Registry-Handshake, Vanilla-Login, Rendering und das Nachladen beim Fallen müssen noch praktisch getestet werden. Bereits bestehende Abyss-Welten werden nicht automatisch vertikal verschoben. Das Serverlayout bleibt daher auf Y=1.568 fixiert; für ältere Welten mit einer anderen Oberflächenhöhe muss zuerst der passende Generatorstand festgestellt und ein Backup erstellt werden.
+Der Paketfilter und die Lazy-Generation sind serverseitig geprüft; der korrigierte Registry-Handshake, Vanilla-Login, Rendering und das Nachladen beim Fallen müssen noch praktisch getestet werden. Bereits bestehende Abyss-Welten werden nicht automatisch vertikal verschoben; für einen neuen Oberflächenstand muss eine frische Abyss-Welt erstellt werden.

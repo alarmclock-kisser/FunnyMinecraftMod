@@ -3,8 +3,10 @@ package de.funnymod.teleport;
 import com.google.common.collect.ImmutableList;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.core.LayeredRegistryAccess;
+import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -13,11 +15,13 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.dedicated.DedicatedServer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.LevelDataAndDimensions;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.level.storage.WorldData;
 import de.funnymod.FunnyMod;
+import de.funnymod.abyss.AbyssChunkGenerator;
 import org.slf4j.Logger;
 
 import java.io.IOException;
@@ -328,6 +332,24 @@ public final class MultiWorld {
             return null;
         }
 
+        // A saved LevelStem may contain a stale/direct DimensionType snapshot from an
+        // earlier client-compatible projection. Extra worlds must always use the
+        // server's full-height type; the Vanilla projection is per-connection only.
+        if (overworldStem.generator() instanceof AbyssChunkGenerator) {
+            DimensionType savedType = overworldStem.type().value();
+            LOG.info("MultiWorld: Abyss '{}' saved stem type minY={}, height={}, generator={}",
+                    entry.name(), savedType.minY(), savedType.height(),
+                    overworldStem.generator().getClass().getSimpleName());
+            ResourceKey<DimensionType> abyssTypeKey = ResourceKey.create(
+                    Registries.DIMENSION_TYPE, FunnyMod.id("abyss"));
+            Holder<DimensionType> serverAbyssType = server.registryAccess()
+                    .lookupOrThrow(Registries.DIMENSION_TYPE)
+                    .getOrThrow(abyssTypeKey);
+            overworldStem = new LevelStem(serverAbyssType, overworldStem.generator());
+            LOG.info("MultiWorld: Abyss '{}' now uses server type minY={}, height={}.",
+                    entry.name(), serverAbyssType.value().minY(), serverAbyssType.value().height());
+        }
+
         // 5. ServerLevel instanziieren (analog zu MinecraftServer.createLevels)
         // WICHTIG: Wir müssen einen eindeutigen Dimension-Key verwenden, da Level.OVERWORLD
         // schon von der Hauptwelt belegt ist. Wir erstellen einen neuen Key basierend auf dem Ordnernamen.
@@ -348,6 +370,10 @@ public final class MultiWorld {
                 ImmutableList.of(),  // customSpawners
                 true             // tickTime: scheduled block/fluid ticks need an advancing game time
         );
+
+        LOG.info("MultiWorld: Laufzeitwelt '{}' aktiv: minY={}, height={}, generator={}",
+                entry.name(), level.getMinY(), level.getHeight(),
+                level.getChunkSource().getGenerator().getClass().getSimpleName());
 
         return level;
     }

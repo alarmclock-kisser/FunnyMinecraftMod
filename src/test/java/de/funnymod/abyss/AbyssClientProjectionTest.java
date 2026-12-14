@@ -25,11 +25,11 @@ class AbyssClientProjectionTest {
         assertEquals(-2_032, AbyssClientProjection.CLIENT_MIN_Y);
         assertEquals(4_064, AbyssClientProjection.CLIENT_HEIGHT);
         assertEquals(254, AbyssClientProjection.CLIENT_SECTION_COUNT);
-        assertEquals(3_600, AbyssClientProjection.MAX_VISIBLE_DEPTH);
+        assertEquals(3_920, AbyssClientProjection.MAX_VISIBLE_DEPTH);
         assertEquals(-2_032, AbyssWorldLayout.DEPTH_FLOOR_Y);
-        assertEquals(1_568, AbyssChunkGenerator.SURFACE_Y);
-        assertEquals(1_568, AbyssClientProjection.SURFACE_Y);
-        assertEquals(3_600, AbyssClientProjection.SURFACE_Y - AbyssClientProjection.CLIENT_MIN_Y);
+        assertEquals(1_888, AbyssChunkGenerator.SURFACE_Y);
+        assertEquals(1_888, AbyssClientProjection.SURFACE_Y);
+        assertEquals(3_920, AbyssClientProjection.SURFACE_Y - AbyssClientProjection.CLIENT_MIN_Y);
         assertEquals(20_000, AbyssSettings.DEFAULT.maxDepth());
         assertTrue(AbyssChunkGenerator.WORLD_MIN_Y
                 <= AbyssClientProjection.SURFACE_Y - AbyssSettings.DEFAULT.maxDepth());
@@ -66,7 +66,7 @@ class AbyssClientProjectionTest {
 
     @Test
     void vanillaFloorHonorsShallowWorldsAndClipsDeeperOnes() {
-        assertEquals(-1_776, AbyssClientProjection.vanillaFloorY(3_344));
+        assertEquals(-1_776, AbyssClientProjection.vanillaFloorY(3_664));
         assertEquals(AbyssClientProjection.CLIENT_MIN_Y, AbyssClientProjection.vanillaFloorY(4_000));
         assertEquals(AbyssClientProjection.CLIENT_MIN_Y, AbyssClientProjection.vanillaFloorY(20_000));
     }

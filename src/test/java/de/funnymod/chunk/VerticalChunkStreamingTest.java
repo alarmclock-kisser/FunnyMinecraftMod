@@ -15,11 +15,11 @@ class VerticalChunkStreamingTest {
                 AbyssClientProjection.SURFACE_Y, AbyssChunkGenerator.WORLD_MIN_Y,
                 AbyssChunkGenerator.WORLD_MAX_Y + 1);
 
-        assertEquals(1_088, window.minY());
-        assertEquals(1_984, window.maxY());
-        assertTrue(window.containsSection(68));
+        assertEquals(1_136, window.minY());
+        assertEquals(2_032, window.maxY());
+        assertTrue(window.containsSection(71));
         assertTrue(window.containsSection(AbyssClientProjection.SURFACE_Y >> 4));
-        assertFalse(window.containsSection(67));
+        assertFalse(window.containsSection(70));
         assertFalse(window.containsSection(127));
     }
 
