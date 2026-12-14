@@ -26,17 +26,17 @@ import java.util.*;
 public final class PadMenu {
     public static final String TITLE="dialog.funnymod.teleporter";
     private static final String CMD="funnymap";
-    private static final int W=29,H=15,MAX_ZOOM=10;
+    private static final int W=23,H=11,MAX_ZOOM=10;
     private static final FontDescription FONT=new FontDescription.Resource(FunnyMod.id("map"));
     private static final Map<UUID,Menu> ACTIVE=new HashMap<>();
     private static final Set<UUID> SUPPRESS_UNTIL_LEAVE=new HashSet<>();
     private static int sequence;
     private record Pin(BlockPos pos, boolean edge, int arrow) {}
     private static final class Menu {
-        final ServerLevel originWorld; final BlockPos origin; ServerLevel view;
+        final ServerLevel originWorld; final BlockPos origin; ServerLevel view; final PadAtlas.View atlas;
         int x,z,zoom=2,revision,lastZoom=-1; final List<Runnable> actions=new ArrayList<>();
         boolean editing;
-        Menu(ServerLevel world,BlockPos pos){originWorld=view=world;origin=pos.immutable();center(pos);}
+        Menu(ServerLevel world,BlockPos pos){originWorld=view=world;origin=pos.immutable();atlas=new PadAtlas.View(world);center(pos);}
         void center(BlockPos pos){x=pos.getX();z=pos.getZ();}
         ClickEvent action(Runnable r){int i=actions.size();actions.add(r);return new ClickEvent.RunCommand("/"+CMD+" click "+revision+" "+i);}
         void refresh(){revision=++sequence;actions.clear();editing=false;}
@@ -100,7 +100,7 @@ public final class PadMenu {
     }
     private static MutableComponent glyph(char c,int rgb){return Component.literal(String.valueOf(c)).withStyle(s->s.withFont(FONT).withColor(rgb));}
     private static void render(ServerPlayer p,Menu m){
-        m.refresh(); int step=1<<m.zoom;var buckets=new HashMap<Integer,List<Pin>>();
+        m.refresh();m.atlas.beginRender(); int step=1<<m.zoom;var buckets=new HashMap<Integer,List<Pin>>();
         for(long key:PadAtlas.pads(m.view)){
             var pos=BlockPos.of(key);int dx=pos.getX()-m.x,dz=pos.getZ()-m.z;
             double gx=dx/(2.0*step),gz=dz/(2.0*step);double factor=Math.max(Math.abs(gx)/(W/2),Math.abs(gz)/(H/2));
@@ -108,7 +108,7 @@ public final class PadMenu {
             int angle=Math.floorMod((int)Math.round(Math.atan2(gz,gx)*4/Math.PI),8);
             buckets.computeIfAbsent(row*W+col,k->new ArrayList<>()).add(new Pin(pos,edge,angle));
         }
-        var map=Component.empty();var view=new PadAtlas.View(m.view);
+        var map=Component.empty();var view=m.atlas;
         for(int r=0;r<H;r++){
             for(int c=0;c<W;c++){
                 var pins=buckets.get(r*W+c);
@@ -121,12 +121,14 @@ public final class PadMenu {
                 // Two half-height samples per column, using vanilla map colours from real blocks.
                 for(int half=0;half<2;half++){
                     int x=m.x+((c-W/2)*2+half)*step,z=m.z+(r-H/2)*2*step;
-                    map.append(glyph('\ue110',view.rgb(x,z))).append(glyph('\ue112',0xffffff)).append(glyph('\ue111',view.rgb(x,z+step)));
+                    map.append(glyph('\ue110',view.rgb(x,z,step))).append(glyph('\ue112',0xffffff))
+                            .append(glyph('\ue111',view.rgb(x,z+step,step)));
                 }
             }
             map.append("\n");
         }
-        map.append(Component.literal("Norden ↑ · "+m.view.dimension().identifier().getPath()+" · Zoom "+(MAX_ZOOM-m.zoom+1)+"/11\n"+"Mitte X/Z: "+m.x+" / "+m.z+" · Breite: "+W*2*step+" Blöcke\nGold: Ziel · Pfeil: ansehen · Grau: nicht erfasst"));
+         map.append(Component.literal("Norden ↑ · "+m.view.dimension().identifier().getPath()+" · Zoom "+(MAX_ZOOM-m.zoom+1)+"/11\n"+"Mitte X/Z: "+m.x+" / "+m.z+" · Breite: "+W*2*step+" Blöcke\nGold: Ziel · Pfeil: ansehen · Grau: nicht erfasst"
+                 +(view.hasAbyssOpening()?" · Lila: Abyss-Mund":"")));
         var buttons=new ArrayList<ActionButton>();
         map.append("\nDein Wegpunkt: "+PadAtlas.name(m.originWorld,m.origin));
         buttons.add(button("+ Näher",85,m.action(()->zoom(p,m,-1))));buttons.add(button("− Weiter",85,m.action(()->zoom(p,m,1))));

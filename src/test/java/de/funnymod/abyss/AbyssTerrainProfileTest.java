@@ -3,6 +3,7 @@ package de.funnymod.abyss;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AbyssTerrainProfileTest {
@@ -46,6 +47,23 @@ class AbyssTerrainProfileTest {
         assertEquals(rimWidth / 2.0, atMiddle, 1.0e-9);
         assertEquals(0.0, atBottom, 1.0e-9);
         assertTrue(atTop > atMiddle && atMiddle > atBottom);
+    }
+
+    @Test
+    void invertedTreesStartImmediatelyBelowTheirSupportingShelf() {
+        int shelfTop = 320;
+        int shelfThickness = 6;
+        int firstBlockBelowShelf = AbyssTerrainProfile.shelfUndersideAttachmentY(shelfTop, shelfThickness);
+
+        assertEquals(314, firstBlockBelowShelf);
+        assertEquals(shelfTop - shelfThickness + 1, firstBlockBelowShelf + 1,
+                "the trunk's first block must touch the shelf's bottom block");
+    }
+
+    @Test
+    void islandSubsoilBottomFollowsConfiguredAbyssDepth() {
+        assertEquals(-1_712, AbyssTerrainProfile.islandSubsoilBottomY(1_888, 3_600));
+        assertEquals(-18_112, AbyssTerrainProfile.islandSubsoilBottomY(1_888, 20_000));
     }
 
     @Test
@@ -113,6 +131,41 @@ class AbyssTerrainProfileTest {
     }
 
     @Test
+    void minimumAbyssSettingsKeepAnOpenMouthInsideTheSmallestIsland() {
+        int baseRadius = 100;
+        int wallThickness = 8;
+        int islandRadius = 1_000;
+        double deviation = AbyssTerrainProfile.openingDeviation(
+                baseRadius, 0.3, islandRadius, wallThickness);
+
+        assertTrue(baseRadius - deviation > 0.0, "the shaft must remain open at its narrowest point");
+        assertTrue(baseRadius + deviation + wallThickness < islandRadius,
+                "the complete shaft wall must fit inside the minimum island");
+        for (double signal : new double[]{-1.0, 0.0, 1.0}) {
+            double radius = AbyssTerrainProfile.deformedOpeningRadius(baseRadius, signal, deviation);
+            assertTrue(radius > 0.0);
+            assertTrue(radius + wallThickness < islandRadius);
+        }
+    }
+
+    @Test
+    void coarseTeleporterMapSamplingCannotMissTheMinimumAbyssMouth() {
+        int step = 128;
+        int baseRadius = 100;
+        int wallThickness = 8;
+        int islandRadius = 1_000;
+
+        // A 128-block square sample lattice can be at most 128/sqrt(2) blocks
+        // from the shaft centre. The map overlay must still mark that nearest sample.
+        assertTrue(AbyssTerrainProfile.surfaceOpeningMapSample(
+                step / 2, step / 2, step, baseRadius, 0.3, islandRadius, wallThickness));
+        assertFalse(AbyssTerrainProfile.surfaceOpeningMapSample(
+                120, 0, step, baseRadius, 0.3, islandRadius, wallThickness));
+        assertFalse(AbyssTerrainProfile.surfaceOpeningMapSample(
+                256, 0, step, baseRadius, 0.3, islandRadius, wallThickness));
+    }
+
+    @Test
     void tightIslandSettingsReduceCraterDeformationInsteadOfPushingTheMouthThroughTheCoast() {
         assertEquals(0.0, AbyssTerrainProfile.openingDeviation(500, 0.3, 676, 48), 1.0e-9);
         assertEquals(55.0, AbyssTerrainProfile.openingDeviation(500, 0.3, 6_000, 48), 1.0e-9);
@@ -157,4 +210,5 @@ class AbyssTerrainProfileTest {
             }
         }
     }
+
 }

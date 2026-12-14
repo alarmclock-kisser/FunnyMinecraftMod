@@ -27,12 +27,32 @@ final class AbyssTerrainProfile {
         return baseRadius + clamp(signal, -1.0, 1.0) * Math.max(0.0, maxDeviation);
     }
 
+    /** Expands the mouth on a coarse map just enough to ensure its sample lattice hits it. */
+    static boolean surfaceOpeningMapSample(int x, int z, int sampleSpacing, int baseRadius,
+                                           double surfaceNoise, int islandRadius, int wallThickness) {
+        double deviation = openingDeviation(baseRadius, surfaceNoise, islandRadius, wallThickness);
+        double maximumMouthRadius = baseRadius + deviation;
+        double minimumMouthRadius = Math.max(0.0, baseRadius - deviation);
+        double nearestSampleReach = Math.max(0, sampleSpacing) / Math.sqrt(2.0);
+        double coverageCorrection = Math.max(0.0, nearestSampleReach - minimumMouthRadius);
+        return Math.hypot((double) x, z) <= maximumMouthRadius + coverageCorrection;
+    }
+
     static double craterBlendWidth(int baseRadius) {
         return clamp(baseRadius * 0.55, 128.0, 512.0);
     }
 
     static double taperedCraterShoulder(int baseRadius, double depthProgress) {
         return craterBlendWidth(baseRadius) * (1.0 - smoothStep(depthProgress));
+    }
+
+    /** First block immediately below a shelf of the given thickness. */
+    static int shelfUndersideAttachmentY(int shelfTopY, int shelfThickness) {
+        return shelfTopY - Math.max(1, shelfThickness);
+    }
+
+    static int islandSubsoilBottomY(int surfaceY, int maxDepth) {
+        return surfaceY - maxDepth;
     }
 
     static double craterSurfaceY(double naturalY, double lipY, double distanceFromMouth, double blendWidth) {

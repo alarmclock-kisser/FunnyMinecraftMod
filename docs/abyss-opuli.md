@@ -14,7 +14,7 @@ Zuletzt aktualisiert: 2026-12-14
 | Allgemeines vertikales 16³-Section-Streaming | ✅ Paket-/Lazy-Section-Selbsttest |
 | Light-Engine-NPE bei Y=-1 Escape-Marker | ✅ Marker-Kollision behoben; 49-Chunk-Smoke-Test ohne Fehler |
 | Lazy Terrain-Generierung pro vertikalem Section-Fenster | ✅ 256-Chunk-Cluster / 4-GB-Heap, 120s ohne OOM |
-| Client-Abschnittsspeicher bei voller Höhe / Render-Distance 32 | 🧪 896-Block-Fenster + gemeinsame leere Sections; integrierter Lauf noch ausstehend |
+| Client-Abschnittsspeicher bei voller Höhe / Render-Distance 32 | 🧪 320-Block-Fenster + gemeinsame leere Sections; integrierter Lauf noch ausstehend |
 | Hohe Sections speichern/laden | ✅ Block bei Y=-5000 über Neustart erhalten |
 | Per-Client Registry-/Chunk-/Licht-Projektion | 🧪 Vanilla erhält 4.064 Blöcke; Mod-Client streamt volle Tiefe; Live-Test offen |
 | Grundlegende Schacht-/Shelf-Generierung | 🚧 Erstes, sehr rohes Gelände im Code |
@@ -69,7 +69,7 @@ Zuletzt aktualisiert: 2026-12-14
 
 - `max_depth` Default und Codec-/UI-Maximum sind 20.000; die Serverdimension ist Y=-20.000..2.031. Das Server-Weltlayout bleibt fest bei Oberfläche Y=1.888. Vanilla erhält Y=-2.032..2.031 (3.920 Blöcke sichtbare Tiefe) und eine nur im Vanilla-Chunkpaket erzeugte virtuelle Bedrock-Unterkante bei Y=-2.032; Mod-Clients streamen die volle Tiefe ohne diese Barriere. Die Client-Projektion darf die gespeicherte Servergeometrie nicht verschieben.
 - `VerticalChunkStreaming` ist eine allgemeine Funktion in `de.funnymod.chunk`, kein Abyss-Sonderfall. Sie greift nur bei Dimensionen über 1.024 Blöcken Höhe; Vanilla-Welten bleiben unverändert.
-- Das Fenster umfasst aktuell 896 Y-Blöcke (56 Sections) und wird in 64-Block-Schritten verschoben. Beim Fensterwechsel werden bereits getrackte horizontale Chunks mit maximal 20 Updates pro Tick neu gesendet.
+- Das Fenster umfasst aktuell 320 Y-Blöcke (20 Sections) und wird in 64-Block-Schritten verschoben. Beim Fensterwechsel werden die nächstgelegenen Chunks mit maximal 4 Updates pro Tick neu gesendet.
 - Der aktuelle Vanilla-Log zeigt den Registry-Fehler: Der Host sendete weiter `min_y=-20000` und `height=22032`, was Vanilla vor dem Weltbeitritt ablehnt. Der neue Server-JAR muss den Login-Query und die Registry-Projektion enthalten; danach werden Sections, 12-Bit-Heightmaps und Licht passend pro Client gesendet.
 - Neue Abyss-Chunks erzeugen nur die Sections im aktiven Fenster. Abschnitte außerhalb bleiben leer, bis der vertikale Stream sie anfordert; persistent gespeicherte Section-Marker verhindern Terrain-Neugenerierung über Spieleränderungen.
 - Chunks aus älteren Abyss-Builds ohne Section-Marker werden als bereits vollständig generiert behandelt, damit Spielerbauten nicht überschrieben werden.

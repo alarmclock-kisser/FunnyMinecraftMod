@@ -15,11 +15,11 @@ class VerticalChunkStreamingTest {
                 AbyssClientProjection.SURFACE_Y, AbyssChunkGenerator.WORLD_MIN_Y,
                 AbyssChunkGenerator.WORLD_MAX_Y + 1);
 
-        assertEquals(1_136, window.minY());
+        assertEquals(1_712, window.minY());
         assertEquals(2_032, window.maxY());
-        assertTrue(window.containsSection(71));
+        assertTrue(window.containsSection(107));
         assertTrue(window.containsSection(AbyssClientProjection.SURFACE_Y >> 4));
-        assertFalse(window.containsSection(70));
+        assertFalse(window.containsSection(106));
         assertFalse(window.containsSection(127));
     }
 
@@ -28,18 +28,18 @@ class VerticalChunkStreamingTest {
         var upper = VerticalChunkStreaming.windowAt(-224.0, -20_000, 2_032);
         var lower = VerticalChunkStreaming.windowAt(-225.0, -20_000, 2_032);
 
-        assertEquals(-704, upper.minY());
-        assertEquals(192, upper.maxY());
-        assertEquals(-768, lower.minY());
-        assertEquals(128, lower.maxY());
-        assertTrue(upper.containsSection(-32));
-        assertTrue(lower.containsSection(-32));
-        assertTrue(upper.containsSection(-44));
-        assertTrue(lower.containsSection(-44));
-        assertFalse(upper.containsSection(-48));
-        assertTrue(lower.containsSection(-48));
+        assertEquals(-384, upper.minY());
+        assertEquals(-64, upper.maxY());
+        assertEquals(-448, lower.minY());
+        assertEquals(-128, lower.maxY());
+        assertFalse(upper.containsSection(-28));
+        assertTrue(lower.containsSection(-28));
+        assertTrue(upper.containsSection(-24));
+        assertTrue(lower.containsSection(-24));
+        assertFalse(upper.containsSection(-32));
+        assertFalse(lower.containsSection(-33));
         assertFalse(lower.containsSection(11));
-        assertTrue(upper.containsSection(11));
+        assertTrue(upper.containsSection(-5));
     }
 
     @Test
@@ -47,7 +47,7 @@ class VerticalChunkStreamingTest {
         var window = VerticalChunkStreaming.windowAt(-19_999.0, -20_000, 2_032);
 
         assertEquals(-20_000, window.minY());
-        assertEquals(-19_104, window.maxY());
+        assertEquals(-19_680, window.maxY());
         assertTrue(window.containsSection(-1250));
     }
 
