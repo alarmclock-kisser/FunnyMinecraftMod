@@ -1,6 +1,7 @@
 package de.funnymod;
 
 import de.funnymod.item.FunnyItems;
+import de.funnymod.abyss.AbyssClientCompatibility;
 import de.funnymod.logging.FunnyModLogger;
 import de.funnymod.logging.ServerWorldLogger;
 import de.funnymod.skyblock.SkyblockMod;
@@ -17,6 +18,7 @@ public class FunnyMod implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
+		AbyssClientCompatibility.initializeServer();
 		// File-Logger initialisieren
 		FunnyModLogger.initialize();
 		FunnyModLogger.log("=== FunnyMinecraftMod wird initialisiert ===");

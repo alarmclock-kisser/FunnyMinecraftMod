@@ -1,5 +1,6 @@
 package de.funnymod.mixin;
 
+import de.funnymod.abyss.AbyssClientCompatibility;
 import de.funnymod.chunk.VerticalChunkStreaming;
 import de.funnymod.skyblock.world.SkylandsAirSectionPool;
 import net.minecraft.server.level.ServerLevel;
@@ -17,6 +18,8 @@ abstract class TallDimensionPlayerChunkSenderMixin {
     @Inject(method = "sendChunk", at = @At("HEAD"))
     private static void funnymod$beginVerticalSectionWindow(ServerGamePacketListenerImpl connection,
                                                              ServerLevel level, LevelChunk chunk, CallbackInfo ci) {
+        AbyssClientCompatibility.enter(
+                ((ServerCommonPacketListenerAccessor) (Object) connection).funnymod$getConnection());
         SkylandsAirSectionPool.compact(chunk);
         ServerPlayer player = connection.player;
         if (VerticalChunkStreaming.isEnabled(level)) {
@@ -33,5 +36,6 @@ abstract class TallDimensionPlayerChunkSenderMixin {
         if (VerticalChunkStreaming.isEnabled(level)) {
             VerticalChunkStreaming.endPacket();
         }
+        AbyssClientCompatibility.exit();
     }
 }

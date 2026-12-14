@@ -30,7 +30,7 @@
     "minecraft:gameplay/respawn_anchor_works": false,
     "minecraft:visual/ambient_light_color": "#0a0a0a",
     "minecraft:visual/cloud_color": "#ccffffff",
-    "minecraft:visual/cloud_height": 1873.33,
+    "minecraft:visual/cloud_height": 2024.33,
     "minecraft:visual/fog_color": "#718090",
     "minecraft:visual/sky_color": "#506070"
   },

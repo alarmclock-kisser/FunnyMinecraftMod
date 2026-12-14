@@ -125,9 +125,9 @@ class AbyssTerrainProfileTest {
 
     @Test
     void abyssFogShortensSightWithoutExceedingThePlayerRenderDistance() {
-        double surfaceY = AbyssWorldLayout.SURFACE_Y + 49.0;
-        double upperLayerY = AbyssWorldLayout.SURFACE_Y - 1_053.0;
-        double deepShaftY = AbyssWorldLayout.SURFACE_Y - 5_015.0;
+        double surfaceY = AbyssClientProjection.SURFACE_Y + 49.0;
+        double upperLayerY = AbyssClientProjection.SURFACE_Y - 1_053.0;
+        double deepShaftY = AbyssClientProjection.SURFACE_Y - 5_015.0;
         var surface = AbyssFogProfile.range(12, surfaceY);
         var upperLayers = AbyssFogProfile.range(24, upperLayerY);
         var deepShaft = AbyssFogProfile.range(24, deepShaftY);

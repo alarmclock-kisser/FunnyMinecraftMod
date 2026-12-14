@@ -2,8 +2,8 @@ package de.funnymod.abyss;
 
 /** Distance range for the client-side atmospheric haze in the Abyss dimension. */
 public final class AbyssFogProfile {
-    private static final double SEA_LEVEL = AbyssWorldLayout.SURFACE_Y - 111.0;
-    private static final double DEEP_ATMOSPHERE_THRESHOLD = AbyssWorldLayout.SURFACE_Y - 1_415.0;
+    private static final double SEA_LEVEL = AbyssClientProjection.SURFACE_Y - 111.0;
+    private static final double DEEP_ATMOSPHERE_THRESHOLD = AbyssClientProjection.SURFACE_Y - 1_415.0;
 
     private AbyssFogProfile() {}
 
