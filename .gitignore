@@ -37,6 +37,7 @@ run/
 
 # logs
 *.log
+*.log.gz
 
 # java
 
