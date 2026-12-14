@@ -1,5 +1,6 @@
 package de.funnymod.client.mixin;
 
+import de.funnymod.abyss.AbyssChunkGenerator;
 import de.funnymod.chunk.VerticalChunkStreaming;
 import de.funnymod.abyss.AbyssRenderDistanceProfile;
 import net.minecraft.core.SectionPos;
@@ -44,7 +45,7 @@ abstract class CompactVerticalOctreeMixin {
         int windowHeight = VerticalChunkStreaming.WINDOW_BELOW_BLOCKS
                 + VerticalChunkStreaming.WINDOW_ABOVE_BLOCKS;
         int streamedSections = windowHeight / 16 + 1;
-        int dimensionMaxYExclusive = dimensionMinY + 20_256;
+        int dimensionMaxYExclusive = dimensionMinY + AbyssChunkGenerator.WORLD_HEIGHT;
 
         // Mirror VerticalChunkStreaming.windowAt() including its edge clamps.
         int cameraY = cameraSectionY * 16 + 8;

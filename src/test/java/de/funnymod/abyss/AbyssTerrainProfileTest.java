@@ -125,10 +125,13 @@ class AbyssTerrainProfileTest {
 
     @Test
     void abyssFogShortensSightWithoutExceedingThePlayerRenderDistance() {
-        var surface = AbyssFogProfile.range(12, 64.0);
-        var upperLayers = AbyssFogProfile.range(24, -500.0);
-        var deepShaft = AbyssFogProfile.range(24, -5_000.0);
-        var maxSurfaceView = AbyssFogProfile.range(32, 64.0);
+        double surfaceY = AbyssClientProjection.SURFACE_Y + 49.0;
+        double upperLayerY = AbyssClientProjection.SURFACE_Y - 1_053.0;
+        double deepShaftY = AbyssClientProjection.SURFACE_Y - 5_015.0;
+        var surface = AbyssFogProfile.range(12, surfaceY);
+        var upperLayers = AbyssFogProfile.range(24, upperLayerY);
+        var deepShaft = AbyssFogProfile.range(24, deepShaftY);
+        var maxSurfaceView = AbyssFogProfile.range(32, surfaceY);
 
         assertEquals(192.0f, surface.end(), 1.0e-6f);
         assertEquals(192.0f, upperLayers.end(), 1.0e-6f);
@@ -136,7 +139,7 @@ class AbyssTerrainProfileTest {
         assertEquals(400.0f, maxSurfaceView.end(), 1.0e-6f);
         assertTrue(surface.start() < surface.end());
         assertTrue(deepShaft.start() < deepShaft.end());
-        assertEquals(48.0f, AbyssFogProfile.range(3, -5_000.0).end(), 1.0e-6f);
+        assertEquals(48.0f, AbyssFogProfile.range(3, deepShaftY).end(), 1.0e-6f);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package de.funnymod.mixin;
 
+import de.funnymod.abyss.AbyssClientProjection;
 import de.funnymod.chunk.VerticalChunkStreaming;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -22,6 +23,10 @@ abstract class VerticalChunkPacketMixin {
     @Overwrite
     private static int calculateChunkSize(LevelChunk chunk) {
         VerticalChunkStreaming.Window window = VerticalChunkStreaming.serializationWindow();
+        boolean vanillaAbyss = AbyssClientProjection.isAbyssLevel(chunk.getLevel());
+        if (vanillaAbyss) {
+            return projectedAbyssSize(chunk);
+        }
         boolean compact = window != null && VerticalChunkStreaming.isEnabled(chunk.getLevel());
         LevelChunkSection[] sections = chunk.getSections();
         int firstSectionY = chunk.getMinY() >> 4;
@@ -37,6 +42,11 @@ abstract class VerticalChunkPacketMixin {
     @Overwrite
     public static void extractChunkData(FriendlyByteBuf output, LevelChunk chunk) {
         VerticalChunkStreaming.Window window = VerticalChunkStreaming.serializationWindow();
+        boolean vanillaAbyss = AbyssClientProjection.isAbyssLevel(chunk.getLevel());
+        if (vanillaAbyss) {
+            writeProjectedAbyssSections(output, chunk);
+            return;
+        }
         if (window != null && LOGGED_FIRST_WINDOW.compareAndSet(false, true)) {
             LOGGER.info("Vertikales Section-Fenster aktiv: Y {}..{} von {}..{} ({} 16x16x16-Sections/Column)",
                     window.minY(), window.maxY(), chunk.getMinY(), chunk.getMinY() + chunk.getHeight(),
@@ -61,4 +71,35 @@ abstract class VerticalChunkPacketMixin {
         }
     }
 
+    private static int projectedAbyssSize(LevelChunk chunk) {
+        LevelChunkSection[] sections = chunk.getSections();
+        int firstSectionY = chunk.getMinY() >> 4;
+        int size = 0;
+        for (int sectionY = AbyssClientProjection.FIRST_CLIENT_SECTION;
+             sectionY < AbyssClientProjection.FIRST_CLIENT_SECTION
+                     + AbyssClientProjection.CLIENT_SECTION_COUNT;
+             sectionY++) {
+            int index = AbyssClientProjection.sectionIndex(firstSectionY, sectionY);
+            if (index < 0 || index >= sections.length) {
+                throw new IllegalStateException("Abyss server dimension does not cover the vanilla client range");
+            }
+            size += sections[index].getSerializedSize();
+        }
+        return size;
+    }
+
+    private static void writeProjectedAbyssSections(FriendlyByteBuf output, LevelChunk chunk) {
+        LevelChunkSection[] sections = chunk.getSections();
+        int firstSectionY = chunk.getMinY() >> 4;
+        for (int sectionY = AbyssClientProjection.FIRST_CLIENT_SECTION;
+             sectionY < AbyssClientProjection.FIRST_CLIENT_SECTION
+                     + AbyssClientProjection.CLIENT_SECTION_COUNT;
+             sectionY++) {
+            int index = AbyssClientProjection.sectionIndex(firstSectionY, sectionY);
+            if (index < 0 || index >= sections.length) {
+                throw new IllegalStateException("Abyss server dimension does not cover the vanilla client range");
+            }
+            sections[index].write(output);
+        }
+    }
 }

@@ -2,7 +2,7 @@
 
 ## Kurzantwort
 
-**Ja, es ist mit einer Mod prinzipiell machbar**, aber nicht als reine Generator-Änderung und nicht für vanilla-only Clients. Minecraft 26.1 begrenzt DimensionTypes standardmäßig anhand der gepackten `BlockPos`-Y-Breite. Dafür ist ein Eingriff in Spielcode nötig.
+**Ja.** Die volle Abyss-Tiefe bleibt serverseitig erhalten; der Server projiziert für Vanilla-Clients eine kompatible Sichtwelt. Minecraft 26.1 begrenzt DimensionTypes standardmäßig anhand der gepackten `BlockPos`-Y-Breite. Dafür sind gezielte Eingriffe in Registry- und Chunkpakete nötig.
 
 ## Verifizierte Befunde im lokalen Minecraft 26.1 JAR
 
@@ -14,16 +14,16 @@
 
 ## Implementierter PoC-Ansatz
 
-1. `AbyssDimensionHeightMixin` setzt vor dem Erstellen der DimensionType-Codec-Grenzen deren Bit-/Höhenwerte auf eine 16-Bit-Y-Kapazität. Damit liegt die zulässige symmetrische DimensionType-Range bei etwa ±32k. Abyss bleibt bei voller Höhe Y=-20.000..15.
+1. `AbyssDimensionHeightMixin` setzt vor dem Erstellen der DimensionType-Codec-Grenzen deren Bit-/Höhenwerte auf eine 16-Bit-Y-Kapazität. Damit liegt die zulässige symmetrische DimensionType-Range bei etwa ±32k. Der Server verwendet Y=-20.000..2.031 (Höhe 22.032); Oberfläche und Meeresspiegel liegen bei Y=1.568 bzw. 1.457.
 2. `ExtendedBlockPosMixin` lässt gewöhnliche BlockPos-Werte im normalen Y-Bereich byte-identisch. Für Y außerhalb davon wird der sonst ungültige 12-Bit-Wert `0x7ff` als Escape-Marker genutzt; drei signierte 17-Bit-Koordinaten passen in die übrigen 52 Bits. Der unterstützte Escape-Koordinatenbereich ist [-65.536, 65.535].
 3. Die Abyss-WorldBorder begrenzt X/Z auf 64.000 Durchmesser (±32.000), also innerhalb des Escape-Bereichs.
-4. DimensionType-Ressource und Generator stimmen auf Y=-20.000 bis Y=15 ab; der Generator legt den effektiven Boden gemäß `max_depth`.
+4. Der Server hält die volle Dimension einschließlich Tiefe gemäß `max_depth`. Für Vanilla-Verbindungen wird der DimensionType auf Y=-2.032..2.031 projiziert. Der sichtbare Abyss reicht von Oberfläche Y=1.568 bis zur sicheren Grenze Y=-2.032 (3.600 Tiefenblöcke); bei größerer konfigurierter Tiefe trennt eine Bedrock-Barriere den darunterliegenden Serverbereich ab.
 
 ## Runtime-Ergebnisse (lokaler Dedicated-Server)
 
 - Ein isolierter Fabric-Server startete mit `level-type=funnymod:abyss`; Log bestätigte den Abyss-Generator, die 20.016-Blöcke-Dimension und die 64.000er WorldBorder.
 - In einer **frischen** Welt bestätigten RCON-Prüfungen: Block unter dem Spawn bei `(580,15,0)` ist Fels, `(0,14,0)` ist Luft im Krater, und `(7000,-96,0)` ist Ozeanwasser.
-- Ein Server-Test startete die volle Abyss-Dimension `Y=-20000..15` erfolgreich mit normaler View-Distance.
+- Ein Server-Test des früheren Layouts startete die volle Abyss-Dimension `Y=-20000..15` erfolgreich mit normaler View-Distance.
 - Vor Lazy-Generierung baute der Paket-Selbsttest ein echtes Chunk-Paket mit Filter: vollständige Daten 202.304 Bytes, Rim-Fenster 22.309 Bytes (11%) bei 1.251 Section-Slots. Das bestätigte die Filter-Mixin-Injektion und korrekte Protokolllänge.
 - Mit Lazy-Generierung bestätigt der aktuelle Selbsttest, dass im Rim- plus Tiefenfenster nur 128 von 1.251 Sections materialisiert sind; Paketgröße 22.949 Bytes komplett vs. 22.309 Bytes mit aktuellem Fenster.
 - Die vom Nutzer gelieferte Client-Crash-Datei (19:37) zeigt einen Light-Engine-NPE in `LayerLightSectionStorage.getStoredLevel` während `Preparing spawn area`, noch vor dem Join (`Player Count: 0`). Das Log dazu meldete `max_depth=18400` und Render Distance 32/32.
@@ -44,18 +44,18 @@
 
 ## Was noch nicht bewiesen ist
 
-- Client-/Server-Registry-Synchronisierung der erweiterten DimensionType-Range und Darstellung beim modded Client.
-- Alle Pfade, die gepackte BlockPos-Werte über Netzwerkpakete übertragen, insbesondere Block-Updates und Entity-Positionen bei hohem Y.
-- Lighting, längere Laufzeit und Netzwerk-/Speicherbedarf bei breiter Erkundung mit 1251 vertikalen Chunk-Sections. Die Chunk-Arrays teilen unmaterialisierte Luft-Sections bereits beim Aufbau; Terrain/biomes bleiben bis zum aktiven Höhenfenster lazy.
+- Ein echter Login und längerer Lauf mit einem unveränderten Vanilla-Client. Die Projektion von DimensionType, Chunk-Sections, Höhenkarten, BlockEntities und Licht ist implementiert und die automatisierten Tests laufen; ein Live-Verbindungstest steht noch aus.
+- Alle Pfade, die gepackte BlockPos-Werte über Netzwerkpakete übertragen, insbesondere Block-Updates und Entity-Positionen. Vanilla-Spieler bleiben innerhalb des normalen Y-Bereichs; die tieferen Serverdaten werden nicht an sie übertragen.
+- Lighting, längere Laufzeit und Netzwerk-/Speicherbedarf bei breiter Erkundung mit 1.377 serverseitigen Chunk-Sections. Die Chunk-Arrays teilen unmaterialisierte Luft-Sections bereits beim Aufbau; Terrain/Biome bleiben bis zum aktiven Höhenfenster lazy.
 
 ## Kompatibilität
 
-- **Modded Client erforderlich.** Ein vanilla Client nutzt die normale DimensionType-Codec-Grenze und kann hohe gepackte BlockPos-Werte nicht korrekt dekodieren. Das Polymer-Resourcepack ersetzt keine Code-Mixins.
-- Normale BlockPos-Koordinaten bleiben im Escape-PoC unverändert. Hohe Abyss-Positionen im Save benötigen zum späteren korrekten Lesen weiterhin die Mod.
+- **Vanilla-Client vorgesehen:** FunnyMinecraftMod muss nur auf dem Server installiert sein. Der Client erhält einen Vanilla-kompatiblen DimensionType und Chunkdaten nur für Y=-2.032..2.031; unterhalb davon verhindert eine Bedrock-Barriere den Zugang.
+- Die volle Tiefe bleibt serverseitig vorhanden. Hohe Abyss-Positionen im Save benötigen zum korrekten Lesen weiterhin die Mod; Vanilla-Spieler erhalten diese tieferen Daten nicht.
 - Kein Promise für Mods, die selbst außerhalb der Vanilla-Grenzen gepackte BlockPos-Werte verwenden; Extended-Positionen außerhalb ±65.535 lösen bewusst eine klare Exception aus, statt still zu korruptieren.
 
 ## Performance-Warnung
 
-20.016 Blöcke bedeuten **1.251 Chunk-Sections pro vertikalem Chunk**. `VerticalChunkStreaming` ergänzt den normalen Chunk-Sender allgemein für Dimensionen über 1.024 Blöcken Höhe: Sections außerhalb eines 256-Block-Fensters werden beim Paketbau als kompakte Luft-Sections codiert. Beim Abstieg wandert das Fenster in 128-Block-Schritten; die aktuell getrackten horizontalen Chunk-Columns werden in Portionen von 8 pro Tick erneut gesendet. Horizontale View-Distance bleibt dabei unverändert.
+22.032 Blöcke bedeuten **1.377 Chunk-Sections pro vertikalem Chunk**. `VerticalChunkStreaming` ergänzt den normalen Chunk-Sender allgemein für Dimensionen über 1.024 Blöcken Höhe: Terrain und Biome außerhalb eines 256-Block-Fensters werden lazy gehalten. Beim Abstieg wandert das Fenster in 128-Block-Schritten; die aktuell getrackten horizontalen Chunk-Columns werden in Portionen von 8 pro Tick erneut gesendet. Für Vanilla werden die 254 Sections der kompatiblen 4.064-Block-Sichtwelt ohne mod-eigenen Header serialisiert. Horizontale View-Distance bleibt unverändert.
 
-Der Paketfilter und die Lazy-Generation sind serverseitig geprüft; Client-Rendering und das tatsächliche Nachladen beim Fallen müssen noch im modded Client getestet werden. Vanilla behält intern horizontale Chunk-Columns mit 16³-Sections, aber Abyss-Terrain/Biome-Daten außerhalb des Fensters bleiben unmaterialisiert bis zum Nachladen. Erzeugte Sections werden per persistentem Chunk-Attachment markiert. Die Mod muss auf Client und Server installiert sein; vanilla-only Clients unterstützen das erweiterte Dimension-Format nicht.
+Der Paketfilter und die Lazy-Generation sind serverseitig geprüft; der echte Vanilla-Login, Client-Rendering und das Nachladen beim Fallen müssen noch praktisch getestet werden. Bereits bestehende Abyss-Welten werden nicht automatisch vertikal verschoben; für den neuen Oberflächenstand muss eine neue Abyss-Welt erstellt werden.

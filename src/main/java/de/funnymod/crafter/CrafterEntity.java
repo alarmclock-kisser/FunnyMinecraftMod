@@ -124,7 +124,7 @@ public final class CrafterEntity extends BaseContainerBlockEntity implements Wor
 
     private List<PullSource> pipeSources(ServerLevel world){
         var result=new ArrayList<PullSource>();
-        var visited=new HashSet<BlockPos>();var chestPositions=new HashSet<BlockPos>();
+        var visited=new HashSet<BlockPos>();var inventoryPositions=new HashSet<BlockPos>();
         var queue=new ArrayDeque<PipeNode>();
         for(Direction side:Direction.values()){
             var at=worldPosition.relative(side);if(!world.hasChunkAt(at))continue;
@@ -142,8 +142,10 @@ public final class CrafterEntity extends BaseContainerBlockEntity implements Wor
                     continue;
                 }
                 var state=world.getBlockState(at);
-                if(state.getBlock() instanceof ChestBlock chest && chestPositions.add(at)){
-                    Container container=ChestBlock.getContainer(chest,state,world,at,true);
+                if(neighbor instanceof Container container && !(container instanceof CrafterEntity)
+                        && inventoryPositions.add(at)){
+                    if(state.getBlock() instanceof ChestBlock chest)
+                        container=ChestBlock.getContainer(chest,state,world,at,true);
                     if(container!=null)result.add(new PullSource(container,side.getOpposite()));
                 }
             }

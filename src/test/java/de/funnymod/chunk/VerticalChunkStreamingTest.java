@@ -1,5 +1,7 @@
 package de.funnymod.chunk;
 
+import de.funnymod.abyss.AbyssClientProjection;
+import de.funnymod.abyss.AbyssChunkGenerator;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -9,21 +11,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class VerticalChunkStreamingTest {
     @Test
     void initialWindowAtTheRimIncludesTheShaftStartAndNearbyUpperTerrain() {
-        var window = VerticalChunkStreaming.windowAt(15.0, -20_000, 256);
+        var window = VerticalChunkStreaming.windowAt(
+                AbyssClientProjection.SURFACE_Y, AbyssChunkGenerator.WORLD_MIN_Y,
+                AbyssChunkGenerator.WORLD_MAX_Y + 1);
 
-        // The 896-block window is clamped against the dimension ceiling (256).
-        assertEquals(-640, window.minY());
-        assertEquals(256, window.maxY());
-        assertTrue(window.containsSection(-40));
-        assertTrue(window.containsSection(15));
-        assertFalse(window.containsSection(-41));
-        assertFalse(window.containsSection(16));
+        assertEquals(1_088, window.minY());
+        assertEquals(1_984, window.maxY());
+        assertTrue(window.containsSection(68));
+        assertTrue(window.containsSection(AbyssClientProjection.SURFACE_Y >> 4));
+        assertFalse(window.containsSection(67));
+        assertFalse(window.containsSection(124));
     }
 
     @Test
     void windowSlidesDownInOverlapping64BlockSteps() {
-        var upper = VerticalChunkStreaming.windowAt(-224.0, -20_000, 256);
-        var lower = VerticalChunkStreaming.windowAt(-225.0, -20_000, 256);
+        var upper = VerticalChunkStreaming.windowAt(-224.0, -20_000, 2_032);
+        var lower = VerticalChunkStreaming.windowAt(-225.0, -20_000, 2_032);
 
         assertEquals(-704, upper.minY());
         assertEquals(192, upper.maxY());
@@ -41,7 +44,7 @@ class VerticalChunkStreamingTest {
 
     @Test
     void supportsStreamingNearTheBottomOfTheFullDepthWorld() {
-        var window = VerticalChunkStreaming.windowAt(-19_999.0, -20_000, 256);
+        var window = VerticalChunkStreaming.windowAt(-19_999.0, -20_000, 2_032);
 
         assertEquals(-20_000, window.minY());
         assertEquals(-19_104, window.maxY());

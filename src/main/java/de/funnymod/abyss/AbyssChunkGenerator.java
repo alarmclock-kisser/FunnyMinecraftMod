@@ -57,12 +57,12 @@ import java.util.stream.Stream;
 public final class AbyssChunkGenerator extends ChunkGenerator implements VerticalSectionGenerator {
     private static final Logger LOGGER = LoggerFactory.getLogger("AbyssGenerator");
     public static final int WORLD_MIN_Y = -20_000;
-    public static final int WORLD_HEIGHT = 20_256;
-    public static final int WORLD_MAX_Y = 255;
+    public static final int WORLD_MAX_Y = 2_031;
+    public static final int WORLD_HEIGHT = WORLD_MAX_Y - WORLD_MIN_Y + 1;
     public static final double WORLD_BORDER_SIZE = 64_000.0;
-    public static final int SURFACE_Y = 15;
-    private static final int SEA_LEVEL = -96;
-    private static final int OCEAN_FLOOR_Y = -144;
+    public static final int SURFACE_Y = AbyssClientProjection.SURFACE_Y;
+    private static final int SEA_LEVEL = SURFACE_Y - 111;
+    private static final int OCEAN_FLOOR_Y = SURFACE_Y - 159;
     private static final int SHAFT_PROFILE_STEP = 32;
     private static final Set<String> ALLOWED_STRUCTURE_SETS=Set.of(
              "villages","strongholds","mineshafts","pillager_outposts","ruined_portals",
@@ -427,7 +427,7 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         // Generate the spawn band, but don't materialize empty depth below a
         // user-configured shallow Abyss or empty height above the terrain cap.
         int terrainMinY = SURFACE_Y - settings.maxDepth() - 2;
-        int minY = Math.max(chunk.getMinY(), Math.max(-512, terrainMinY));
+        int minY = Math.max(chunk.getMinY(), Math.max(SURFACE_Y - 512, terrainMinY));
         int maxY = Math.min(chunk.getMaxY() + 1, maxTerrainY() + 1);
         return new VerticalChunkStreaming.Window(minY, maxY);
     }
@@ -617,6 +617,14 @@ public final class AbyssChunkGenerator extends ChunkGenerator implements Vertica
         double radius = Math.sqrt((double) x * x + (double) z * z);
         
         if (radius > maxWorldRadius()) return;
+
+        if (settings.maxDepth() > AbyssClientProjection.MAX_VISIBLE_DEPTH
+                && activeWindow != null
+                && activeWindow.minY() <= AbyssClientProjection.CLIENT_MIN_Y
+                && activeWindow.maxY() > AbyssClientProjection.CLIENT_MIN_Y) {
+            fillBand(chunk, pos, x, z, AbyssClientProjection.CLIENT_MIN_Y,
+                    AbyssClientProjection.CLIENT_MIN_Y, Blocks.BEDROCK.defaultBlockState());
+        }
 
         if (radius > settings.islandRadius()) {
             OceanIsland island = oceanIslandAt(x, z);
