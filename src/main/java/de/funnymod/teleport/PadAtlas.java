@@ -47,10 +47,17 @@ final class PadAtlas {
         // Only track if player is in a valid state
         if (!player.isAlive() || player.isSpectator()) return;
         
+        // CRITICAL: For MultiWorld levels, we need to use the actual level object
         var visited = new ArrayList<>(world.getAttachedOrElse(VISITED_CHUNKS, List.of()));
         int chunkX = player.getBlockX() >> 4;
         int chunkZ = player.getBlockZ() >> 4;
         long chunkKey = ((long)chunkX << 32) | (chunkZ & 0xFFFFFFFFL);
+        
+        // Log first few visits for debugging
+        if (visited.isEmpty() && chunkX != 0 && chunkZ != 0) {
+            FunnyMod.LOGGER.info("[PadAtlas] Tracking first chunk visit in {}: chunk={}:{}", 
+                world.dimension().identifier(), chunkX, chunkZ);
+        }
         
         if (!visited.contains(chunkKey)) {
             visited.add(chunkKey);
@@ -59,6 +66,12 @@ final class PadAtlas {
                 visited = new ArrayList<>(visited.subList(visited.size() - 10000, visited.size()));
             }
             world.setAttached(VISITED_CHUNKS, List.copyOf(visited));
+            
+            // Log every 100th chunk for debugging
+            if (visited.size() % 100 == 0) {
+                FunnyMod.LOGGER.info("[PadAtlas] Tracked {} chunks in {} (latest: {}:{})", 
+                    visited.size(), world.dimension().identifier(), chunkX, chunkZ);
+            }
         }
     }
     

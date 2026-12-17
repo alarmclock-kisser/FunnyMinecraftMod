@@ -335,12 +335,21 @@ public final class MultiWorld {
         // nicht den der Hauptwelt. Sonst werden fehlende Chunks falsch generiert.
         LevelStem overworldStem = dataAndDims.dimensions().dimensions().getValue(LevelStem.OVERWORLD);
         if (overworldStem == null) {
+            LOG.warn("MultiWorld: '{}' hat keinen Overworld-LevelStem in level.dat!", entry.name());
             overworldStem = levelStemRegistry.getValue(LevelStem.OVERWORLD);
+            if (overworldStem == null) {
+                LOG.warn("MultiWorld: Kein Overworld-LevelStem in der Registry für '{}'.", entry.name());
+                return null;
+            }
+            LOG.warn("MultiWorld: '{}' verwende Registry-Generator statt level.dat-Generator!", entry.name());
         }
-        if (overworldStem == null) {
-            LOG.warn("MultiWorld: Kein Overworld-LevelStem in der Registry für '{}'.", entry.name());
-            return null;
-        }
+        
+        // CRITICAL: Logge welchen Generator die Welt haben soll
+        LOG.info("MultiWorld: '{}' level.dat-Generator: {} (DimensionType: minY={}, height={})",
+                entry.name(),
+                overworldStem.generator().getClass().getSimpleName(),
+                overworldStem.type().value().minY(),
+                overworldStem.type().value().height());
 
         // A saved LevelStem may contain a stale/direct DimensionType snapshot from an
         // earlier client-compatible projection. Extra worlds must always use the
@@ -358,6 +367,14 @@ public final class MultiWorld {
             overworldStem = new LevelStem(serverAbyssType, overworldStem.generator());
             LOG.info("MultiWorld: Abyss '{}' now uses server type minY={}, height={}.",
                     entry.name(), serverAbyssType.value().minY(), serverAbyssType.value().height());
+        } else {
+            // NICHT Abyss: Verwende den Generator und DimensionType aus level.dat UNVERÄNDERT
+            // Superflache-Welten, Skylands, etc. sollten ihren eigenen Generator behalten
+            LOG.info("MultiWorld: '{}' ist keine Abyss-Welt, behalte level.dat-Generator: {} (minY={}, height={})",
+                    entry.name(),
+                    overworldStem.generator().getClass().getSimpleName(),
+                    overworldStem.type().value().minY(),
+                    overworldStem.type().value().height());
         }
 
         // 5. ServerLevel instanziieren (analog zu MinecraftServer.createLevels)
