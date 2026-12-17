@@ -12,7 +12,6 @@
 		"ExampleClientMixin",
 		"BlockBreakingOverlayMixin",
 		"LanServerPingerMixin",
-		"TeleportMapScrollMixin",
 		"MachineScreenMixin",
 		"SkylandsPresetEditorMixin",
 		"AbyssPresetEditorMixin",

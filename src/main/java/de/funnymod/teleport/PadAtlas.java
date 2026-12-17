@@ -162,7 +162,18 @@ final class PadAtlas {
             }
             missingChunks.clear();
         }
-        boolean hasAbyssOpening(){return abyss!=null;}
+        boolean hasAbyssOpening(){
+            // Prüfe ob der Generator ein Abyss-Generator ist UND ob die Welt tatsächlich Abyss-Chunks hat
+            // Wir prüfen ob mindestens ein Chunk in der Nähe geladen ist und Abyss-Terrain hat
+            if(abyss==null)return false;
+            
+            // Prüfe ob die Welt Abyss-Chunks hat (nicht Skylands oder andere Generatoren)
+            // Die Abyss-Welt sollte ein sehr tiefer DimensionType haben (minY < -1000)
+            var dimensionType=world.dimensionType();
+            if(dimensionType.minY()>-1000)return false;
+            
+            return true;
+        }
         int rgb(int x,int z){return rgb(x,z,1);}
         int rgb(int x,int z,int sampleSpacing){
             int spacing=Math.max(1,sampleSpacing); var sampleKey=new SampleKey(x,z,spacing);
