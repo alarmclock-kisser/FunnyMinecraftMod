@@ -19,6 +19,8 @@ import net.minecraft.server.dialog.action.StaticAction;
 import net.minecraft.server.dialog.body.PlainMessage;
 import net.minecraft.server.level.*;
 import net.minecraft.tags.*;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import java.util.*;
 
@@ -63,6 +65,12 @@ public final class PadMenu {
             UUID id=player.getUUID();
             var under=player.blockPosition().below();var m=ACTIVE.get(id);
             boolean onPad=standing(player,under);
+            
+            // Track visited chunks for discovered area overlay
+            if(player.level() instanceof ServerLevel world) {
+                PadAtlas.trackVisited(world, player);
+            }
+            
             if(!onPad)SUPPRESS_UNTIL_LEAVE.remove(id);
             if(m!=null && (m.originWorld!=player.level() || !standing(player,m.origin))){ACTIVE.remove(id);m=null;}
             if(m==null && onPad && !SUPPRESS_UNTIL_LEAVE.contains(id))open(player,under);
@@ -118,16 +126,30 @@ public final class PadMenu {
                     var click=m.action(()->{if(pins.size()>1)choose(p,m,pins,0);else select(p,m,pin);});
                     map.append(glyph(symbol,home?0x65efbd:0xffcf60).withStyle(s->s.withHoverEvent(new HoverEvent.ShowText(Component.literal(tip))).withClickEvent(click)));continue;
                 }
+                
+                // Check if this area has been discovered (visited chunks)
+                int x=m.x+((c-W/2)*2)*step;
+                int z=m.z+(r-H/2)*2*step;
+                int chunkX=x>>4,chunkZ=z>>4;
+                boolean isDiscovered=PadAtlas.isChunkVisited(m.view,chunkX,chunkZ);
+                
                 // Two half-height samples per column, using vanilla map colours from real blocks.
                 for(int half=0;half<2;half++){
-                    int x=m.x+((c-W/2)*2+half)*step,z=m.z+(r-H/2)*2*step;
-                    map.append(glyph('\ue110',view.rgb(x,z,step))).append(glyph('\ue112',0xffffff))
-                            .append(glyph('\ue111',view.rgb(x,z+step,step)));
+                    int sampleX=m.x+((c-W/2)*2+half)*step,sampleZ=m.z+(r-H/2)*2*step;
+                    int rgb=view.rgb(sampleX,sampleZ,step);
+                    
+                    // Dim unvisited areas to gray/black
+                    if(!isDiscovered){
+                        rgb=0x2a2a2a; // Dark gray for undiscovered
+                    }
+                    
+                    map.append(glyph('\ue110',rgb)).append(glyph('\ue112',0xffffff))
+                            .append(glyph('\ue111',rgb));
                 }
             }
             map.append("\n");
         }
-         map.append(Component.literal("Norden ↑ · "+m.view.dimension().identifier().getPath()+" · Zoom "+(MAX_ZOOM-m.zoom+1)+"/11\n"+"Mitte X/Z: "+m.x+" / "+m.z+" · Breite: "+W*2*step+" Blöcke\nGold: Ziel · Pfeil: ansehen · Grau: nicht erfasst"
+         map.append(Component.literal("Norden ↑ · "+m.view.dimension().identifier().getPath()+" · Zoom "+(MAX_ZOOM-m.zoom+1)+"/11\n"+"Mitte X/Z: "+m.x+" / "+m.z+" · Breite: "+W*2*step+" Blöcke\nGold: Ziel · Pfeil: ansehen · Grau: nicht erfasst · Dunkles: unbesucht\n"
                  +(view.hasAbyssOpening()?" · Lila: Abyss-Mund":"")));
         var buttons=new ArrayList<ActionButton>();
         map.append("\nDein Wegpunkt: "+PadAtlas.name(m.originWorld,m.origin));
@@ -160,16 +182,74 @@ public final class PadMenu {
             p.sendSystemMessage(Component.literal("Über dem Zielstein ist kein sicherer Platz."));return false;}
         return true;
     }
+    /**
+     * Teleports the player to the target location, bringing along:
+     * - All passengers (mobs riding on the player)
+     * - All leashed mobs (mobs connected via lead)
+     * 
+     * For leashed mobs, we temporarily remove the leash, teleport the mob,
+     * then re-attach the leash to the player at the destination.
+     */
     static boolean travel(ServerPlayer p,ServerLevel world,BlockPos pos){
         de.funnymod.FunnyMod.LOGGER.info("[PadMenu] {} teleportiere zu {} {} {} in Welt {}", 
             p.getName().getString(), pos.getX(), pos.getY(), pos.getZ(), world.dimension().identifier());
+        
+        // Collect passengers (mobs riding on the player)
+        var passengers = new java.util.ArrayList<Entity>(p.getPassengers());
+        
+        // Find all leashed mobs (mobs leashed to this player)
+        var leashedMobs = new java.util.ArrayList<Entity>();
+        var level = p.level();
+        
+        // Search for leashed mobs in a 32-block radius (vanilla leash scan area)
+        var scanArea = net.minecraft.world.phys.AABB.ofSize(p.position(), 32, 32, 32);
+        for(Entity entity : level.getEntities(null, scanArea)){
+            if(entity instanceof net.minecraft.world.entity.Leashable leashable){
+                if(leashable.getLeashHolder() == p){
+                    leashedMobs.add(entity);
+                }
+            }
+        }
+        
+        de.funnymod.FunnyMod.LOGGER.info("[PadMenu] Found {} passengers, {} leashed mobs", 
+            passengers.size(), leashedMobs.size());
+        
         var feet=pos.above();
         boolean success = p.teleportTo(world,pos.getX()+0.5,feet.getY(),pos.getZ()+0.5,Set.of(),p.getYRot(),p.getXRot(),true);
+        
         de.funnymod.FunnyMod.LOGGER.info("[PadMenu] Teleport {}: {} {} {} -> {} {} {}",
             success ? "erfolgreich" : "fehlgeschlagen", 
             p.getBlockX(), p.getBlockY(), p.getBlockZ(),
             pos.getX(), pos.getY(), pos.getZ());
+        
         if(success){
+            // Teleport passengers along with the player
+            // Note: Entity.teleport() handles passenger teleportation automatically
+            for(Entity passenger : passengers) {
+                passenger.teleportTo(world, pos.getX()+0.5, feet.getY(), pos.getZ()+0.5, Set.of(), p.getYRot(), p.getXRot(), true);
+            }
+            
+            // Teleport leashed mobs and re-attach leads
+            for(Entity mob : leashedMobs) {
+                if(mob instanceof net.minecraft.world.entity.Leashable leashable){
+                    // Store the fact that this mob was leashed to us
+                    boolean wasLeashed = leashable.isLeashed();
+                    
+                    // Remove leash temporarily
+                    if(wasLeashed){
+                        leashable.dropLeash();
+                    }
+                    
+                    // Teleport the mob to the destination
+                    mob.teleportTo(world, pos.getX()+0.5, feet.getY(), pos.getZ()+0.5, Set.of(), p.getYRot(), p.getXRot(), true);
+                    
+                    // Re-attach the leash to the player at the new location
+                    if(wasLeashed){
+                        leashable.setLeashedTo(p, true);
+                    }
+                }
+            }
+            
             p.setDeltaMovement(Vec3.ZERO);p.fallDistance=0;ACTIVE.put(p.getUUID(),new Menu(world,pos));
             return true;
         }

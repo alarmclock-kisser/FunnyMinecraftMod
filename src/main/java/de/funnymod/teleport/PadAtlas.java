@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
@@ -20,6 +21,8 @@ final class PadAtlas {
     static final int NAME_LIMIT=40;
     private static final AttachmentType<Map<String,String>> NAMES = AttachmentRegistry.createPersistent(FunnyMod.id("teleporter_names"),Codec.unboundedMap(Codec.STRING,Codec.string(1,NAME_LIMIT)));
     private static final AttachmentType<Map<String,String>> TILES = AttachmentRegistry.createPersistent(FunnyMod.id("teleporter_terrain"),Codec.unboundedMap(Codec.STRING,Codec.STRING));
+    /** Tracks which 16x16 chunks the player has actually visited (for discovered area overlay) */
+    private static final AttachmentType<List<Long>> VISITED_CHUNKS = AttachmentRegistry.createPersistent(FunnyMod.id("visited_chunks"),Codec.LONG.listOf());
     private static final int MAX_SAMPLES_PER_TICK=64;
     private static final ArrayDeque<TileCapture> PENDING_TILES=new ArrayDeque<>();
     private static final Set<TileAddress> QUEUED_TILES=new HashSet<>();
@@ -37,6 +40,32 @@ final class PadAtlas {
         var list = new ArrayList<>(pads(world)); Long key=pos.asLong();
         if (add ? !list.contains(key) && list.add(key) : list.remove(key)) world.setAttached(PADS,List.copyOf(list));
         if (!add) rename(world,pos,"");
+    }
+    
+    /** Track which chunks the player has visited for discovered area overlay */
+    static void trackVisited(ServerLevel world, ServerPlayer player) {
+        // Only track if player is in a valid state
+        if (!player.isAlive() || player.isSpectator()) return;
+        
+        var visited = new ArrayList<>(world.getAttachedOrElse(VISITED_CHUNKS, List.of()));
+        int chunkX = player.getBlockX() >> 4;
+        int chunkZ = player.getBlockZ() >> 4;
+        long chunkKey = ((long)chunkX << 32) | (chunkZ & 0xFFFFFFFFL);
+        
+        if (!visited.contains(chunkKey)) {
+            visited.add(chunkKey);
+            // Limit to prevent unbounded growth (keep last 10000 chunks)
+            if (visited.size() > 10000) {
+                visited = new ArrayList<>(visited.subList(visited.size() - 10000, visited.size()));
+            }
+            world.setAttached(VISITED_CHUNKS, List.copyOf(visited));
+        }
+    }
+    
+    static boolean isChunkVisited(ServerLevel world, int chunkX, int chunkZ) {
+        var visited = world.getAttachedOrElse(VISITED_CHUNKS, List.of());
+        long chunkKey = ((long)chunkX << 32) | (chunkZ & 0xFFFFFFFFL);
+        return visited.contains(chunkKey);
     }
     static String coordinates(BlockPos pos){return pos.getX()+", "+pos.getY()+", "+pos.getZ();}
     static String name(ServerLevel world,BlockPos pos){return world.getAttachedOrElse(NAMES,Map.of()).getOrDefault(Long.toString(pos.asLong()),coordinates(pos));}
